@@ -166,6 +166,35 @@ public class PreviewTest {
             shot(root, "12-read-here");
         }
 
+        // Passages: hold on a sentence, stretch it to a later word, then send it.
+        android.content.pm.ResolveInfo digest = new android.content.pm.ResolveInfo();
+        digest.activityInfo = new android.content.pm.ActivityInfo();
+        digest.activityInfo.packageName = "com.example.digest";
+        digest.activityInfo.name = "com.example.digest.Take";
+        digest.nonLocalizedLabel = "Digest";
+        Shadows.shadowOf(ctx.getPackageManager()).addResolveInfoForIntent(
+                new android.content.Intent(android.content.Intent.ACTION_PROCESS_TEXT).setType("text/plain"), digest);
+        Shadows.shadowOf((android.app.Application) ctx).grantPermissions(android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        tap(reader, 1700, 1200);   // a page of plain text
+        long t0 = android.os.SystemClock.uptimeMillis();
+        reader.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 700, 700, 0));
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700));
+        reader.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 700, MotionEvent.ACTION_UP, 700, 700, 0));
+        shot(root, "13-passage-sentence");
+        tap(reader, 1100, 1100);
+        shot(root, "14-passage-stretched");
+        tap(reader, 200, 2500);    // the first button: the app that takes text
+        android.content.Intent sent = Shadows.shadowOf(main).getNextStartedActivity();
+        assertTrue("the passage was sent", sent != null && android.content.Intent.ACTION_PROCESS_TEXT.equals(sent.getAction()));
+        System.out.println("sent to " + sent.getComponent().getClassName() + ":\n" + sent.getCharSequenceExtra(android.content.Intent.EXTRA_PROCESS_TEXT));
+        reader.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 700, 700, 0));
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700));
+        reader.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 700, MotionEvent.ACTION_UP, 700, 700, 0));
+        tap(reader, 1000, 2500);   // Save to file (the middle of three or four buttons)
+        shot(root, "15-passage-saved");
+        java.io.File kept2 = new java.io.File(android.os.Environment.getExternalStorageDirectory(), "Document/SuperStack/Passages.txt");
+        System.out.println("file: " + (kept2.exists() ? new String(Files.readAllBytes(kept2.toPath()), "UTF-8") : "MISSING"));
+
         main.setup();
         shot(root, "5-setup");
     }

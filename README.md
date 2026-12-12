@@ -14,6 +14,7 @@ It is an ordinary Android app you open and close, not a Supernote plugin. Everyt
 - **Inbox.** The newest posts across everything you follow, eight to a screen, with a dot beside the ones you haven't opened. Swipe or tap **Older** and **Newer** to turn the page.
 - **Reader.** Whole pages, never scrolling. Tap the right third of the screen (or swipe) for the next page, the left third to go back, the middle for the menu: back to the inbox, smaller or larger text, close. Pictures are shown in shades of grey. It remembers the page you stopped on.
 - **Footnotes and links.** Tap a footnote mark and the note rises from the foot of the page; tap anywhere to put it away, or **Go to the notes** to read it at the end (tap its number there to come back). Tap a link and SuperStack asks before opening it in the tablet's browser. If the link is to a post already kept on the tablet, you can read it here instead.
+- **Passages.** Hold a finger on a sentence and it's picked out on grey. Tap another word to stretch the passage to it (swipe to carry on over the page), then choose where it goes. **Save to file** adds it, with the post's title and address, to `Document › SuperStack › Passages.txt` on the tablet, which syncs like any other document. If an app on the tablet accepts selected text, it gets a button of its own (one that calls itself a digest comes first), and **Share…** appears if the tablet has anything to share text with. SuperStack can't write into Supernote's Digest directly: there is no public way for a sideloaded app to do that.
 - **Reading list.** Hold a finger on a post in the inbox, or choose **Save for later** in the reader's menu, and the post gets a bookmark and goes on your reading list. Posts on the list are kept on the tablet however many newer ones arrive, until you take them off the same way. **Reading list** in the bar along the bottom shows just those, most recently added first. Every post you've started shows how far through it you are.
 - **Offline.** The ten newest posts of each publication are kept on the tablet, so once they're fetched you can read with Wi-Fi off. A post's pictures are fetched the first time you open it.
 
@@ -54,11 +55,11 @@ That writes `android/build/SuperStack.apk`, signed with a throwaway key made in 
 | `InboxView.java`, `SetupView.java`, `Bar.java`, `Ink.java` | The other screens and drawing helpers |
 | `Store.java`, `Prefs.java` | What's kept on the tablet |
 
-Everything SuperStack keeps is in the app's own private storage; uninstalling it removes all of it.
+Everything SuperStack keeps is in the app's own private storage, and uninstalling it removes all of it, except the passages file, which is yours and stays in Document › SuperStack.
 
 ## Not yet
 
-Choosing which publications appear, fetching pictures ahead of time, sending a passage to a Supernote digest, and exporting a post for pen annotation.
+Choosing which publications appear, fetching pictures ahead of time, and exporting a post for pen annotation.
 
 ## Credits
 

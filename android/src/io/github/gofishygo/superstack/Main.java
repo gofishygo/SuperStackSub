@@ -1,10 +1,14 @@
 package io.github.gofishygo.superstack;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -12,6 +16,9 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -176,6 +183,27 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
             return true;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    /** Passages are added to one plain text file in the tablet's Document folder, where it syncs and can be opened. */
+    @Override
+    public String keep(String entry) {
+        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
+            return "SuperStack needs your permission to save files. Allow it, then pick the passage out again and choose Save to file.";
+        }
+        try {
+            File dir = new File(Environment.getExternalStorageDirectory(), "Document/SuperStack");
+            dir.mkdirs();
+            File f = new File(dir, "Passages.txt");
+            try (FileOutputStream out = new FileOutputStream(f, true)) {
+                out.write(entry.getBytes(StandardCharsets.UTF_8));
+            }
+            MediaScannerConnection.scanFile(this, new String[]{f.getPath()}, null, null);
+            return "Added to Document › SuperStack › Passages.txt";
+        } catch (Exception e) {
+            return "Couldn't save the passage (" + e.getMessage() + ").";
         }
     }
 

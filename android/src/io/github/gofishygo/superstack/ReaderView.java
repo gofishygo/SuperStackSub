@@ -1,7 +1,11 @@
 package io.github.gofishygo.superstack;
 
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Canvas;
+import android.graphics.Path;
 import android.graphics.text.LineBreaker;
 import android.text.Layout;
 import android.text.Spanned;
@@ -14,12 +18,14 @@ import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
 /**
  * One article, a page at a time. Tap the right or left third (or swipe) to turn; tap the middle for the menu.
  * Tap a footnote mark to read the note in a panel; tap a link to choose whether to open it.
+ * Hold a finger on a sentence to pick it out as a passage and send it somewhere.
  */
 final class ReaderView extends View {
     interface Listener {
@@ -28,6 +34,8 @@ final class ReaderView extends View {
         void open(Post p);
         Post find(String url);
         boolean browse(String url);
+        /** Adds a passage to the passages file; returns what to tell the reader. */
+        String keep(String entry);
     }
 
     static final int SIDE = 170, TOP = 170, BOTTOM = 190;
@@ -48,6 +56,13 @@ final class ReaderView extends View {
     private StaticLayout sheetBody;
     private Runnable[] sheetActions;
     private final Bar sheetBar = new Bar();
+    // A passage being picked out to send somewhere: its first character and the one after its last, or -1.
+    private int selStart = -1, selEnd = -1;
+    private final Path selPath = new Path();
+    private final Bar selBar = new Bar();
+    private Runnable[] selActions = {};
+    private boolean held;
+    private final Runnable hold = this::startPassage;
     private float downX, downY;
 
     ReaderView(Context c, Prefs p, Listener l) {
@@ -73,6 +88,7 @@ final class ReaderView extends View {
         notes = a.notes;
         menu = false;
         sheetTitle = null;
+        selStart = selEnd = -1;
         paginate(prefs.position(p.id));
         if (!pages.isEmpty() && layout != null && pages.size() == 1) remember();   // a one-page post is finished on sight
         invalidate();
@@ -135,6 +151,11 @@ final class ReaderView extends View {
         c.save();
         c.clipRect(0, TOP, w, TOP + bottom - top);
         c.translate(SIDE, TOP - top);
+        if (selStart >= 0) {   // the passage, on pale grey
+            layout.getSelectionPath(selStart, selEnd, selPath);
+            k.fill.setColor(0xFFCFCFCF);
+            c.drawPath(selPath, k.fill);
+        }
         layout.draw(c);
         c.restore();
         if (sheetTitle != null) {
@@ -149,6 +170,13 @@ final class ReaderView extends View {
             sheetBody.draw(c);
             c.restore();
             if (sheetActions.length > 0) sheetBar.draw(c, k, w, h);
+        } else if (selStart >= 0) {
+            k.fill.setColor(0xFFFFFFFF);
+            c.drawRect(0, h - Bar.H - 70, w, h, k.fill);
+            k.rule(c, 0, w, h - Bar.H - 70, 6);
+            k.text(c, words(passage()) + " words  ·  tap a word to stretch the passage to it  ·  swipe to turn the page",
+                    SIDE, h - Bar.H - 22, 30, 600, false, Ink.INK, -1, w - 2 * SIDE);
+            selBar.draw(c, k, w, h);
         } else if (menu) {
             bar.words = new String[]{"‹ Posts", prefs.isSaved(post.id) ? "On reading list ✓" : "Save for later", "A −", "A +", "Close"};
             bar.draw(c, k, w, h);
@@ -291,6 +319,127 @@ final class ReaderView extends View {
         }
     }
 
+    // ------------------------------------------------------------ passages
+    /** The character under a touch on this page, or -1 if the touch isn't on a word. */
+    private int charAt(float x, float y) {
+        if (pages.isEmpty()) return -1;
+        int[] pg = pages.get(page);
+        float lx = x - SIDE, ly = y - TOP + layout.getLineTop(pg[0]);
+        int line = layout.getLineForVertical((int) ly);
+        if (line < pg[0] || line >= pg[1] || ly < layout.getLineTop(line) || ly > layout.getLineBottom(line)) return -1;
+        if (lx < layout.getLineLeft(line) - 20 || lx > layout.getLineRight(line) + 20) return -1;
+        int at = Math.min(layout.getOffsetForHorizontal(line, lx), text.length() - 1);
+        if (at > 0 && Character.isWhitespace(text.charAt(at))) at--;
+        char ch = text.charAt(at);
+        return Character.isWhitespace(ch) || ch == '\uFFFC' ? -1 : at;
+    }
+
+    private boolean ends(int i) {   // does a sentence end at this character?
+        char ch = text.charAt(i);
+        if (ch == '.' || ch == '!' || ch == '?' || ch == '…') return true;
+        return i > 0 && "”\"’')".indexOf(ch) >= 0 && ".!?…".indexOf(text.charAt(i - 1)) >= 0;
+    }
+
+    /** A held finger picks out the sentence under it. */
+    private void startPassage() {
+        if (layout == null || sheetTitle != null || menu) return;
+        int at = charAt(downX, downY);
+        if (at < 0) return;
+        int a = at, b = at;
+        while (a > 0 && text.charAt(a - 1) != '\n'
+                && !(Character.isWhitespace(text.charAt(a - 1)) && a >= 2 && ends(a - 2))) a--;
+        while (b < text.length() && text.charAt(b) != '\n') {
+            b++;
+            if (ends(b - 1) && (b == text.length() || Character.isWhitespace(text.charAt(b)))) break;
+        }
+        held = true;
+        selStart = a;
+        selEnd = b;
+        targets();
+        invalidate();
+    }
+
+    /** A tapped word becomes the passage's new first word if it comes before it, otherwise its new last word. */
+    private void stretch(int at) {
+        int a = at, b = at + 1;
+        while (a > 0 && !Character.isWhitespace(text.charAt(a - 1))) a--;
+        while (b < text.length() && !Character.isWhitespace(text.charAt(b))) b++;
+        if (a < selStart) selStart = a;
+        else selEnd = Math.max(b, selStart + 1);
+        invalidate();
+    }
+
+    private String passage() {
+        return text.subSequence(selStart, selEnd).toString().replace("\uFFFC", "").replaceAll("\\s*\n\\s*", "\n").trim();
+    }
+
+    private static int words(String s) {
+        return s.isEmpty() ? 0 : s.split("\\s+").length;
+    }
+
+    private String source() {
+        return "— " + post.title + (post.author.isEmpty() ? "" : ", " + post.author) + " (" + post.pub + ")";
+    }
+
+    private void endPassage(String say) {
+        selStart = selEnd = -1;
+        if (say == null) invalidate();
+        else sheet("Passage", say, new String[]{"OK"}, new Runnable[]{this::closeSheet});
+    }
+
+    /**
+     * Where a passage can go. Any app on the tablet that takes selected text (as Android's text-selection
+     * menu would offer it) gets a button, one that looks like a digest first; then the tablet's share
+     * list, if it has one; and always the passages file.
+     */
+    private void targets() {
+        final PackageManager pm = getContext().getPackageManager();
+        List<String> names = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        List<ResolveInfo> takers = pm.queryIntentActivities(new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain"), 0);
+        Collections.sort(takers, (x, y) -> Boolean.compare(digest(y, pm), digest(x, pm)));
+        for (final ResolveInfo r : takers) {
+            if (names.size() == 2 || r.activityInfo.packageName.equals(getContext().getPackageName())) continue;
+            names.add(r.loadLabel(pm).toString());
+            acts.add(() -> {
+                Intent i = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                        .setClassName(r.activityInfo.packageName, r.activityInfo.name)
+                        .putExtra(Intent.EXTRA_PROCESS_TEXT, passage() + "\n" + source())
+                        .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true);
+                endPassage(start(i) ? null : "That app couldn't take the passage.");
+            });
+        }
+        Intent probe = new Intent(Intent.ACTION_SEND).setType("text/plain");
+        if (!pm.queryIntentActivities(probe, 0).isEmpty()) {
+            names.add("Share…");
+            acts.add(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, passage() + "\n" + source() + "\n" + post.link)
+                        .putExtra(Intent.EXTRA_SUBJECT, post.title);
+                endPassage(start(Intent.createChooser(i, null)) ? null : "Nothing on this tablet could take the passage.");
+            });
+        }
+        names.add("Save to file");
+        acts.add(() -> endPassage(on.keep("“" + passage() + "”\n" + source() + "\n" + post.link + "\n\n")));
+        names.add("Cancel");
+        acts.add(() -> endPassage(null));
+        selBar.words = names.toArray(new String[0]);
+        selActions = acts.toArray(new Runnable[0]);
+    }
+
+    private static boolean digest(ResolveInfo r, PackageManager pm) {
+        return (r.loadLabel(pm) + " " + r.activityInfo.packageName + " " + r.activityInfo.name).toLowerCase().contains("digest");
+    }
+
+    private boolean start(Intent i) {
+        try {
+            getContext().startActivity(i);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private void turn(int by) {
         int to = Math.max(0, Math.min(pages.size() - 1, page + by));
         if (to == page && !menu) return;
@@ -312,9 +461,17 @@ final class ReaderView extends View {
         if (e.getAction() == MotionEvent.ACTION_DOWN) {
             downX = e.getX();
             downY = e.getY();
+            held = false;
+            removeCallbacks(hold);
+            postDelayed(hold, 600);   // a finger kept still that long picks out a passage
             return true;
         }
-        if (e.getAction() != MotionEvent.ACTION_UP || layout == null) return true;
+        if (e.getAction() == MotionEvent.ACTION_MOVE) {
+            if (Math.abs(e.getX() - downX) > 40 || Math.abs(e.getY() - downY) > 40) removeCallbacks(hold);
+            return true;
+        }
+        removeCallbacks(hold);
+        if (e.getAction() != MotionEvent.ACTION_UP || layout == null || held) return true;
         float dx = e.getX() - downX, dy = e.getY() - downY;
         if (Math.abs(dx) > 150 && Math.abs(dx) > 2 * Math.abs(dy)) {
             turn(dx < 0 ? 1 : -1);
@@ -325,6 +482,13 @@ final class ReaderView extends View {
             int b = sheetActions.length == 0 ? -1 : sheetBar.hit(e.getX(), e.getY(), getWidth(), getHeight());
             if (b >= 0) sheetActions[b].run();
             else if (sheetActions.length > 0) closeSheet();   // a touch anywhere else puts it away
+            return true;
+        }
+        if (selStart >= 0) {
+            int b = selBar.hit(e.getX(), e.getY(), getWidth(), getHeight());
+            int at = b >= 0 ? -1 : charAt(e.getX(), e.getY());
+            if (b >= 0) selActions[b].run();
+            else if (at >= 0) stretch(at);
             return true;
         }
         if (menu) {

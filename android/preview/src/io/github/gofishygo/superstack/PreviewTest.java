@@ -103,6 +103,46 @@ public class PreviewTest {
         tap(reader, 1200, 2500);   // A +
         shot(root, "4-reader-larger");
 
+        // A post with footnotes and links: tap the first note mark, then the first ordinary link.
+        ReaderView rv = (ReaderView) reader;
+        main.open(all.get(Integer.getInteger("preview.notes", 2)));
+        for (int i = 0; i < 600 && rv.pointOf("#footnote-1") == null; i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(100);
+        }
+        float[] at = rv.pointOf("#footnote-1");
+        assertTrue("post has a footnote", at != null);
+        shot(root, "6-footnote-page");
+        tap(reader, at[0], at[1]);
+        shot(root, "7-footnote-open");
+        tap(reader, 500, 2500);    // Go to the notes
+        shot(root, "8-notes-at-end");
+        float[] back = rv.pointOf("#footnote-anchor-1");
+        tap(reader, back[0], back[1]);
+        shot(root, "9-back-at-mark");
+        String first = rv.firstLink();
+        float[] link = rv.pointOf(first);
+        tap(reader, link[0], link[1]);
+        shot(root, "10-link-open");
+        System.out.println("first link: " + first + " at " + link[0] + "," + link[1]);
+
+        // A link to a post that is kept on the tablet opens here rather than in a browser.
+        tap(reader, 1400, 2500);   // Cancel
+        String kept = null;
+        for (Post p : all) if (!p.id.equals(all.get(2).id) && rv.pointOf(p.link) != null) kept = p.link;
+        if (kept != null) {
+            float[] k = rv.pointOf(kept);
+            tap(reader, k[0], k[1]);
+            shot(root, "11-link-to-kept-post");
+            tap(reader, 300, 2500);   // Read here
+            for (int i = 0; i < 300; i++) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+                Thread.sleep(100);
+                if (rv.pointOf(kept) == null) break;   // the other post is showing now
+            }
+            shot(root, "12-read-here");
+        }
+
         main.setup();
         shot(root, "5-setup");
     }

@@ -2,6 +2,8 @@ package io.github.gofishygo.superstack;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -85,7 +87,7 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
         inbox.status("Opening “" + p.title + "”…");
         work.execute(() -> {
             try {
-                final CharSequence text = Article.build(store, p, w, h);
+                final Article text = Article.build(store, p, w, h);
                 ui.post(() -> {
                     if (mine != opening) return;
                     prefs.markRead(p.id);
@@ -148,6 +150,33 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
         opening++;
         inbox.posts(store.all());
         show(inbox);
+    }
+
+    /** The kept post a link points at, if there is one, so it can be read here instead of in a browser. */
+    @Override
+    public Post find(String url) {
+        String want = bare(url);
+        for (Post p : store.all()) if (bare(p.link).equals(want)) return p;
+        return null;
+    }
+
+    private static String bare(String url) {
+        String s = url.replaceFirst("^https?://(www\\.)?", "");
+        int cut = s.indexOf('?');
+        if (cut >= 0) s = s.substring(0, cut);
+        cut = s.indexOf('#');
+        if (cut >= 0) s = s.substring(0, cut);
+        return s.endsWith("/") ? s.substring(0, s.length() - 1) : s;
+    }
+
+    @Override
+    public boolean browse(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ------------------------------------------------------------ setup

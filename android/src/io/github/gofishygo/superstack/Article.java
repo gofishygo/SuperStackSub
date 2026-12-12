@@ -17,7 +17,9 @@ import android.text.style.LeadingMarginSpan;
 import android.text.style.QuoteSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
+import android.text.style.SuperscriptSpan;
 import android.text.style.TypefaceSpan;
+import android.text.style.URLSpan;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -31,10 +33,13 @@ import java.util.Map;
 /** Builds the styled text of one article, pictures included, ready to be cut into pages. */
 final class Article {
     static final int MAX_PICTURES = 24;
+    CharSequence text;
+    final Map<String, CharSequence> notes = new HashMap<>();   // footnote number -> its text
 
     /** Call off the main thread: it reads the post's file and fetches any pictures not yet kept. */
-    static CharSequence build(Store store, Post p, int width, int pageHeight) throws Exception {
-        String html = Clean.html(store.html(p));
+    static Article build(Store store, Post p, int width, int pageHeight) throws Exception {
+        String raw = store.html(p);
+        String html = Clean.html(raw);
         List<String> srcs = Clean.images(html, MAX_PICTURES);
         final Map<String, Drawable> pics = new HashMap<>();
         ColorMatrix grey = new ColorMatrix();
@@ -67,7 +72,15 @@ final class Article {
         add(t, by + "\n\n", new TypefaceSpan(Ink.face(500, false)), new RelativeSizeSpan(0.7f));
         t.append(body);
         tidy(t);
-        return t;
+        Article a = new Article();
+        a.text = t;
+        for (Map.Entry<String, String> n : Clean.notes(raw).entrySet()) {
+            SpannableStringBuilder nt = new SpannableStringBuilder(
+                    Html.fromHtml(Clean.keepImages(n.getValue(), pics.keySet()), Html.FROM_HTML_MODE_LEGACY, pics::get, null));
+            tidy(nt);
+            a.notes.put(n.getKey(), nt);
+        }
+        return a;
     }
 
     private static void add(SpannableStringBuilder t, String s, Object... spans) {
@@ -106,6 +119,13 @@ final class Article {
             t.removeSpan(q);
             t.setSpan(new LeadingMarginSpan.Standard(30, 30), a, b, Spanned.SPAN_PARAGRAPH);
             t.setSpan(new BulletSpan(34, Ink.INK, 8), a, b, Spanned.SPAN_PARAGRAPH);
+        }
+        for (URLSpan u : t.getSpans(0, t.length(), URLSpan.class)) {   // footnote marks sit raised and small
+            String url = u.getURL();
+            if (url == null || !url.startsWith("#footnote-") || url.startsWith("#footnote-anchor-")) continue;
+            int a = t.getSpanStart(u), b = t.getSpanEnd(u);
+            t.setSpan(new SuperscriptSpan(), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            t.setSpan(new RelativeSizeSpan(0.72f), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         for (ImageSpan im : t.getSpans(0, t.length(), ImageSpan.class)) centre(t, t.getSpanStart(im));
         for (int i = 0; (i = t.toString().indexOf("* * *", i)) >= 0; i += 5) centre(t, i);

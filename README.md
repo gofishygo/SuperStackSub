@@ -13,6 +13,7 @@ It is an ordinary Android app you open and close, not a Supernote plugin. Everyt
 - **Your publications, from your profile.** Type your Substack name once and SuperStack reads the list of publications shown on your public profile. Subscriptions you've hidden from your profile aren't visible to it; add those one at a time by address (`newsletter.substack.com`).
 - **Inbox.** The newest posts across everything you follow, eight to a screen, with a dot beside the ones you haven't opened. Swipe or tap **Older** and **Newer** to turn the page.
 - **Reader.** Whole pages, never scrolling. Tap the right third of the screen (or swipe) for the next page, the left third to go back, the middle for the menu: back to the inbox, smaller or larger text, close. Pictures are shown in shades of grey. It remembers the page you stopped on.
+- **Footnotes and links.** Tap a footnote mark and the note rises from the foot of the page; tap anywhere to put it away, or **Go to the notes** to read it at the end (tap its number there to come back). Tap a link and SuperStack asks before opening it in the tablet's browser. If the link is to a post already kept on the tablet, you can read it here instead.
 - **Offline.** The ten newest posts of each publication are kept on the tablet, so once they're fetched you can read with Wi-Fi off. A post's pictures are fetched the first time you open it.
 
 **Free posts only.** A paid post arrives as the preview Substack gives everyone.
@@ -56,7 +57,7 @@ Everything SuperStack keeps is in the app's own private storage; uninstalling it
 
 ## Not yet
 
-Tapping links and footnotes, choosing which publications appear, fetching pictures ahead of time, sending a passage to a Supernote digest, and exporting a post for pen annotation.
+Choosing which publications appear, fetching pictures ahead of time, sending a passage to a Supernote digest, and exporting a post for pen annotation.
 
 ## Credits
 

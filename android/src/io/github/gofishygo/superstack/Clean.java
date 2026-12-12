@@ -1,7 +1,9 @@
 package io.github.gofishygo.superstack;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -11,6 +13,7 @@ final class Clean {
     private static final Pattern IMG = Pattern.compile("(?is)<img\\b[^>]*?\\bsrc=\"([^\"]+)\"[^>]*>");
     private static final Pattern EMBED = Pattern.compile("(?is)<(?:span|div) class=\"(mention-wrap|twitter-embed|image-gallery-embed|native-video-embed)[^\"]*\"[^>]*?data-attrs=\"([^\"]*)\"[^>]*>");
     private static final Pattern ENTITY = Pattern.compile("&(#x?[0-9a-fA-F]+|[a-zA-Z]+);");
+    private static final Pattern NOTE = Pattern.compile("(?is)<a\\b[^>]*\\bhref=\"#footnote-anchor-(\\d+)\"[^>]*>.*?</a>\\s*<div class=\"footnote-content\">(.*?)</div>\\s*</div>");
     private static final Pattern OL = Pattern.compile("(?is)<ol\\b[^>]*>(.*?)</ol>");
 
     static String html(String h) {
@@ -23,6 +26,10 @@ final class Clean {
         h = h.replaceAll("(?is)<figcaption[^>]*>(.*?)</figcaption>", "<p><small><i>$1</i></small></p>");
         h = h.replaceAll("(?is)<div class=\"pullquote\">(.*?)</div>", "<blockquote>$1</blockquote>");
         h = h.replaceAll("(?i)<hr[^>]*>", "<p>* * *</p>");
+        // The notes at the end: a rule above the first, and each number on the same line as its text.
+        h = h.replaceFirst("(?i)<div class=\"footnote\"", "<p>* * *</p><div class=\"footnote\"");
+        h = h.replaceAll("(?is)<a\\b[^>]*\\bhref=\"#footnote-anchor-(\\d+)\"[^>]*>.*?</a>\\s*<div class=\"footnote-content\">\\s*<p\\b[^>]*>",
+                "<p><a href=\"#footnote-anchor-$1\">$1</a>&nbsp;&nbsp;");
         h = h.replaceAll("(?is)<li\\b[^>]*>\\s*<p\\b[^>]*>", "<li>");
         h = h.replaceAll("(?is)</p>\\s*</li>", "</li>");
         Matcher m = OL.matcher(h);
@@ -36,6 +43,14 @@ final class Clean {
         }
         m.appendTail(sb);
         return sb.toString();
+    }
+
+    /** The text of each footnote, as reading HTML, by its number. */
+    static Map<String, String> notes(String raw) {
+        Map<String, String> out = new HashMap<>();
+        Matcher m = NOTE.matcher(raw);
+        while (m.find()) out.put(m.group(1), html(m.group(2)));
+        return out;
     }
 
     /** Substack leaves names, tweets, galleries and videos as data for its own scripts; write them out as text. */

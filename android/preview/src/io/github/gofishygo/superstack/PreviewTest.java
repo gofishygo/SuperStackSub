@@ -1,0 +1,109 @@
+package io.github.gofishygo.superstack;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.Looper;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.Assert.assertTrue;
+
+/** Runs the real screens on a computer and saves pictures of them. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 29, qualifiers = "w960dp-h1280dp-port-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class PreviewTest {
+    private static final File OUT = new File(System.getProperty("preview.out", "out"));
+
+    private static void shot(View v, String name) throws Exception {
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        v.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2560, View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, 1920, 2560);
+        Bitmap b = Bitmap.createBitmap(1920, 2560, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.drawColor(0xFFFFFFFF);
+        v.draw(c);
+        OUT.mkdirs();
+        try (FileOutputStream o = new FileOutputStream(new File(OUT, name + ".png"))) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        }
+    }
+
+    private static void tap(View v, float x, float y) {
+        long t = android.os.SystemClock.uptimeMillis();
+        v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0));
+        v.dispatchTouchEvent(MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_UP, x, y, 0));
+    }
+
+    private static void settle(View root, Class<?> want) throws Exception {
+        for (int i = 0; i < 600; i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            if (want.isInstance(((ViewGroup) root).getChildAt(0))) return;
+            Thread.sleep(100);
+        }
+        throw new AssertionError("screen never became " + want.getSimpleName());
+    }
+
+    @Test
+    public void screens() throws Exception {
+        android.content.Context ctx = RuntimeEnvironment.getApplication();
+        byte[] xml = Files.readAllBytes(new File(System.getProperty("preview.feed")).toPath());
+        Rss feed = Rss.parse(xml, "on.substack.com");
+        assertTrue("feed has posts", feed.posts.size() > 5);
+        System.out.println("feed: " + feed.title + ", " + feed.posts.size() + " posts");
+
+        Prefs prefs = new Prefs(ctx);
+        List<Pub> pubs = new ArrayList<>();
+        pubs.add(new Pub(feed.title, "on.substack.com", false));
+        prefs.pubs(pubs);
+        prefs.handle("yourname");
+        prefs.lastRefresh(System.currentTimeMillis());
+        Store store = new Store(ctx);
+        store.merge("on.substack.com", feed.posts);
+        Set<String> hosts = new HashSet<>();
+        hosts.add("on.substack.com");
+        store.saveAndPrune(hosts);
+        List<Post> all = store.all();
+        prefs.markRead(all.get(1).id);
+        prefs.markRead(all.get(3).id);
+
+        Main main = Robolectric.buildActivity(Main.class).setup().get();
+        View root = ((ViewGroup) main.findViewById(android.R.id.content)).getChildAt(0);
+        shot(root, "1-inbox");
+
+        int pick = Integer.getInteger("preview.post", 0);
+        main.open(all.get(pick));
+        settle(root, ReaderView.class);
+        shot(root, "2-reader-p1");
+        View reader = ((ViewGroup) root).getChildAt(0);
+        for (int p = 2; p <= 6; p++) {
+            tap(reader, 1700, 1200);
+            shot(root, "2-reader-p" + p);
+        }
+        tap(reader, 960, 1200);
+        shot(root, "3-reader-menu");
+        tap(reader, 1200, 2500);   // A +
+        shot(root, "4-reader-larger");
+
+        main.setup();
+        shot(root, "5-setup");
+    }
+}

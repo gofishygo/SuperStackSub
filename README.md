@@ -1,0 +1,63 @@
+# SuperStack
+
+A calm **Substack reader for the Supernote Manta**. Open it and you get the newest posts from the publications you follow, laid out like a front page; tap one and read it a page at a time, in black and white, with no feed, no likes and nothing moving.
+
+It is an ordinary Android app you open and close, not a Supernote plugin. Everything is fetched by the tablet itself over its own Wi-Fi, straight from Substack. It never signs in to anything.
+
+*Not made by or affiliated with Substack or Ratta / Supernote.*
+
+**Status: first draft.** It has been built and its screens drawn on a computer, but not yet run on a tablet.
+
+## What it does
+
+- **Your publications, from your profile.** Type your Substack name once and SuperStack reads the list of publications shown on your public profile. Subscriptions you've hidden from your profile aren't visible to it; add those one at a time by address (`newsletter.substack.com`).
+- **Inbox.** The newest posts across everything you follow, eight to a screen, with a dot beside the ones you haven't opened. Swipe or tap **Older** and **Newer** to turn the page.
+- **Reader.** Whole pages, never scrolling. Tap the right third of the screen (or swipe) for the next page, the left third to go back, the middle for the menu: back to the inbox, smaller or larger text, close. Pictures are shown in shades of grey. It remembers the page you stopped on.
+- **Offline.** The ten newest posts of each publication are kept on the tablet, so once they're fetched you can read with Wi-Fi off. A post's pictures are fetched the first time you open it.
+
+**Free posts only.** A paid post arrives as the preview Substack gives everyone.
+
+## Install
+
+Sideload it with adb over USB:
+
+1. On the Supernote: **Settings → Security & Privacy → Sideloading**, switch it on, and plug the tablet into the computer.
+2. Run `adb install SuperStack.apk` (to update later: `adb install -r SuperStack.apk`).
+3. Open SuperStack from the tablet's apps and type your Substack name.
+
+## Build
+
+Needs a JDK (17+) and the Android SDK with build-tools 35.0.0 and platform android-35. No Gradle.
+
+```
+ANDROID_HOME=/path/to/android-sdk android/build.sh
+```
+
+That writes `android/build/SuperStack.apk`, signed with a throwaway key made in `android/build/`. Keep that key (or set `SUPERSTACK_KEYSTORE` and `SUPERSTACK_KS_PASS` to your own): the tablet only accepts an update signed with the same key as the copy it already has.
+
+## See the screens without a tablet
+
+`android/preview/preview.sh` runs the real screens on a computer (with [Robolectric](https://robolectric.org)) at the Manta's 1920 × 2560 and saves a picture of each in `android/preview/out/`. It needs Gradle as well as the SDK, and fetches a sample feed to draw.
+
+## How it's put together
+
+| File | What it does |
+|---|---|
+| `Main.java` | The one screen: switches between inbox, article and setup, and fetches in the background |
+| `Substack.java` | Reads the publications on a public profile (`substack.com/api/v1/user/<name>/public_profile`, unofficial) |
+| `Rss.java` | Reads a publication's feed (`https://<publication>/feed`) |
+| `Clean.java` | Turns Substack's web HTML into plain reading HTML |
+| `Article.java` | Builds the styled text of an article, pictures included |
+| `ReaderView.java` | Cuts that text into pages and draws them |
+| `InboxView.java`, `SetupView.java`, `Bar.java`, `Ink.java` | The other screens and drawing helpers |
+| `Store.java`, `Prefs.java` | What's kept on the tablet |
+
+Everything SuperStack keeps is in the app's own private storage; uninstalling it removes all of it.
+
+## Not yet
+
+Tapping links and footnotes, choosing which publications appear, fetching pictures ahead of time, sending a passage to a Supernote digest, and exporting a post for pen annotation.
+
+## Credits
+
+The fonts are [Figtree](https://github.com/erikdkennedy/figtree) and [Newsreader](https://github.com/productiontype/Newsreader), both under the SIL Open Font License (copies in `android/assets/fonts`). The build script and font loading are adapted from [SuperBoard](https://github.com/weedwhitesandwine/SuperBoard) (MIT, see `THIRD-PARTY.md`).

@@ -1,0 +1,224 @@
+package io.github.gofishygo.superstack;
+
+import android.app.Activity;
+import android.content.Context;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.FrameLayout;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** The one screen of the app: it shows the inbox, an article or the setup page, and fetches in the background. */
+public final class Main extends Activity implements InboxView.Listener, ReaderView.Listener, SetupView.Listener {
+    private static final long STALE = 60 * 60 * 1000L;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService work = Executors.newFixedThreadPool(4);
+    private Prefs prefs;
+    private Store store;
+    private FrameLayout root;
+    private InboxView inbox;
+    private ReaderView reader;
+    private SetupView setup;
+    private boolean refreshing;
+    private int opening;   // counts taps, so a slow article doesn't open over a later choice
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        Ink.init(getAssets());
+        prefs = new Prefs(this);
+        store = new Store(this);
+        root = new FrameLayout(this);
+        setContentView(root);
+        inbox = new InboxView(this, prefs, this);
+        reader = new ReaderView(this, prefs, this);
+        inbox.posts(store.all());
+        inbox.status(summary());
+        if (prefs.pubs().isEmpty()) setup();
+        else {
+            show(inbox);
+            if (System.currentTimeMillis() - prefs.lastRefresh() > STALE) refresh();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+
+    private void show(View v) {
+        View focus = getCurrentFocus();
+        if (focus != null) ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focus.getWindowToken(), 0);
+        root.removeAllViews();
+        root.addView(v);
+    }
+
+    private String summary() {
+        int pubs = prefs.pubs().size(), posts = store.all().size();
+        if (pubs == 0) return "";
+        String s = pubs + (pubs == 1 ? " publication" : " publications") + "  ·  " + posts + (posts == 1 ? " post" : " posts");
+        if (prefs.lastRefresh() > 0) s += "  ·  updated " + new SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(new Date(prefs.lastRefresh()));
+        return s;
+    }
+
+    // ------------------------------------------------------------ inbox
+    @Override
+    public void open(final Post p) {
+        final int mine = ++opening;
+        final int w = ReaderView.textWidth(root.getWidth()), h = ReaderView.textHeight(root.getHeight());
+        inbox.status("Opening “" + p.title + "”…");
+        work.execute(() -> {
+            try {
+                final CharSequence text = Article.build(store, p, w, h);
+                ui.post(() -> {
+                    if (mine != opening) return;
+                    prefs.markRead(p.id);
+                    reader.show(p, text);
+                    show(reader);
+                    inbox.status(summary());
+                });
+            } catch (final Exception e) {
+                ui.post(() -> inbox.status("Couldn't open that post (" + e.getMessage() + ")"));
+            }
+        });
+    }
+
+    @Override
+    public void refresh() {
+        final List<Pub> pubs = prefs.pubs();
+        if (refreshing || pubs.isEmpty()) return;
+        refreshing = true;
+        inbox.status("Fetching posts from " + pubs.size() + " publications…");
+        final AtomicInteger left = new AtomicInteger(pubs.size()), failed = new AtomicInteger();
+        for (final Pub pub : pubs)
+            work.execute(() -> {
+                try {
+                    store.merge(pub.host, Rss.parse(Net.getBytes(pub.feedUrl()), pub.host).posts);
+                } catch (Exception e) {
+                    failed.incrementAndGet();
+                }
+                final int n = left.decrementAndGet();
+                if (n == 0) {
+                    Set<String> hosts = new HashSet<>();
+                    for (Pub q : pubs) hosts.add(q.host);
+                    final Set<String> ids = store.saveAndPrune(hosts);
+                    ui.post(() -> {
+                        refreshing = false;
+                        prefs.keepOnly(ids);
+                        if (failed.get() < pubs.size()) prefs.lastRefresh(System.currentTimeMillis());
+                        inbox.posts(store.all());
+                        inbox.status(summary() + (failed.get() > 0 ? "  ·  " + failed.get() + " couldn't be reached" : ""));
+                    });
+                } else if (n % 8 == 0) {   // a few repaints, not one per publication
+                    ui.post(() -> inbox.status("Fetching posts… " + n + " publications to go"));
+                }
+            });
+    }
+
+    @Override
+    public void setup() {
+        setup = new SetupView(this, prefs, this);
+        show(setup);
+    }
+
+    @Override
+    public void close() {
+        finish();
+    }
+
+    // ------------------------------------------------------------ reader
+    @Override
+    public void back() {
+        opening++;
+        inbox.posts(store.all());
+        show(inbox);
+    }
+
+    // ------------------------------------------------------------ setup
+    @Override
+    public void add(final String typed) {
+        if (typed.trim().isEmpty()) return;
+        setup.status("Looking…");
+        final SetupView view = setup;
+        work.execute(() -> {
+            String say;
+            final List<Pub> pubs = prefs.pubs();
+            boolean changed = false;
+            try {
+                if (Substack.isPublication(typed)) {
+                    String host = Substack.host(typed);
+                    Rss feed = Rss.parse(Net.getBytes("https://" + host + "/feed"), host);
+                    boolean had = false;
+                    for (Pub p : pubs) had |= p.host.equals(host);
+                    if (!had) pubs.add(new Pub(feed.title.isEmpty() ? host : feed.title, host, true));
+                    changed = !had;
+                    say = had ? "You already follow " + host + "." : "Added " + (feed.title.isEmpty() ? host : feed.title) + ".";
+                } else {
+                    String handle = Substack.handle(typed);
+                    List<Pub> found = Substack.subscriptions(handle);
+                    if (found.isEmpty()) {
+                        say = "No publications are shown on @" + handle + "'s public profile.";
+                    } else {
+                        List<Pub> next = new ArrayList<>(found);
+                        for (Pub p : pubs) {   // publications added by address stay
+                            boolean in = false;
+                            for (Pub q : found) in |= q.host.equals(p.host);
+                            if (p.manual && !in) next.add(p);
+                        }
+                        pubs.clear();
+                        pubs.addAll(next);
+                        prefs.handle(handle);
+                        changed = true;
+                        say = "Found " + found.size() + " publications on @" + handle + "'s profile.";
+                    }
+                }
+            } catch (Exception e) {
+                say = "That didn't work (" + e.getMessage() + "). Check the spelling and the Wi-Fi.";
+            }
+            final String out = say;
+            final boolean fetch = changed;
+            ui.post(() -> {
+                if (fetch) prefs.pubs(pubs);
+                view.status(out);
+                view.pubs(prefs.pubs());
+                if (fetch) {
+                    inbox.status(summary());
+                    refresh();
+                }
+            });
+        });
+    }
+
+    @Override
+    public void done() {
+        back();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (reader.getParent() != null || (setup != null && setup.getParent() != null && !prefs.pubs().isEmpty())) back();
+        else finish();
+    }
+
+    @Override
+    protected void onDestroy() {
+        work.shutdownNow();
+        super.onDestroy();
+    }
+}

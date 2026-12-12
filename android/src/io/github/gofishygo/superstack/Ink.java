@@ -1,0 +1,102 @@
+package io.github.gofishygo.superstack;
+
+import android.content.res.AssetManager;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.text.TextUtils;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/** Fonts and a few drawing helpers. Everything is black on white; MID is only for secondary words. */
+final class Ink {
+    static final int INK = Color.BLACK, MID = 0xFF444444;
+    private static final Map<String, Typeface> FACES = new HashMap<>();
+    private static AssetManager assets;
+
+    static void init(AssetManager a) {
+        assets = a;
+    }
+
+    /** Newsreader (serif) or Figtree (sans) at a weight. Body sizes use Newsreader's sturdier small-size cut. */
+    static Typeface face(int weight, boolean serif, boolean italic) {
+        String key = (serif ? "s" : "f") + weight + italic;
+        Typeface t = FACES.get(key);
+        if (t == null) {
+            try {
+                t = new Typeface.Builder(assets, serif ? "fonts/Newsreader.ttf" : "fonts/Figtree.ttf")
+                        .setFontVariationSettings(serif ? "'wght' " + weight + ", 'opsz' 14" : "'wght' " + weight)
+                        .setFallback(serif ? "serif" : "sans-serif").build();
+            } catch (Exception e) {
+                t = null;
+            }
+            if (t == null) t = Typeface.create(serif ? Typeface.SERIF : Typeface.SANS_SERIF, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL);
+            if (italic) t = Typeface.create(t, Typeface.ITALIC);
+            FACES.put(key, t);
+        }
+        return t;
+    }
+
+    static Typeface face(int weight, boolean serif) {
+        return face(weight, serif, false);
+    }
+
+    final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private void set(float size, int weight, boolean serif, int color) {
+        tp.setTypeface(face(weight, serif));
+        tp.setTextSize(size);
+        tp.setColor(color);
+        tp.setLetterSpacing(0);
+    }
+
+    private String cut(String s, float max) {
+        if (max <= 0 || tp.measureText(s) <= max) return s;
+        int n = tp.breakText(s, true, max - tp.measureText("…"), null);
+        return s.substring(0, Math.max(0, n)).trim() + "…";
+    }
+
+    /** One line, cut with an ellipsis if it is wider than {@code max}. align: -1 left, 0 centre, 1 right. */
+    float text(Canvas c, String s, float x, float base, float size, int weight, boolean serif, int color, int align, float max) {
+        set(size, weight, serif, color);
+        String cut = cut(s, max);
+        float w = tp.measureText(cut, 0, cut.length());
+        c.drawText(cut, 0, cut.length(), align < 0 ? x : align == 0 ? x - w / 2 : x - w, base, tp);
+        return w;
+    }
+
+    /** Small capitals-style label: upper case, letter-spaced. */
+    float label(Canvas c, String s, float x, float base, float size, int color, int align, float max) {
+        set(size, 700, false, color);
+        tp.setLetterSpacing(0.08f);
+        String cut = cut(s.toUpperCase(), max);
+        float w = tp.measureText(cut, 0, cut.length());
+        c.drawText(cut, 0, cut.length(), align < 0 ? x : align == 0 ? x - w / 2 : x - w, base, tp);
+        tp.setLetterSpacing(0);
+        return w;
+    }
+
+    /** A paragraph of up to {@code lines} lines; returns its height. */
+    int para(Canvas c, String s, float x, float top, int width, float size, int weight, boolean serif, int color, int lines) {
+        set(size, weight, serif, color);
+        StaticLayout l = StaticLayout.Builder.obtain(s, 0, s.length(), tp, width).setMaxLines(lines)
+                .setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).setLineSpacing(0, 1.08f)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).build();
+        c.save();
+        c.translate(x, top);
+        l.draw(c);
+        c.restore();
+        return l.getHeight();
+    }
+
+    void rule(Canvas c, float x0, float x1, float y, float thick) {
+        fill.setColor(INK);
+        c.drawRect(x0, y, x1, y + thick, fill);
+    }
+}

@@ -1,0 +1,5 @@
+android/build/
+android/preview/build/
+android/preview/out/
+android/preview/.gradle/
+*.keystore

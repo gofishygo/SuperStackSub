@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** The one screen of the app: it shows the inbox, an article or the setup page, and fetches in the background. */
-public final class Main extends Activity implements InboxView.Listener, ReaderView.Listener, SetupView.Listener {
+public final class Main extends Activity implements InboxView.Listener, ReaderView.Listener, SetupView.Listener, ExploreView.Listener {
     private static final long STALE = 60 * 60 * 1000L;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newFixedThreadPool(4);
@@ -41,7 +41,8 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
     private InboxView inbox;
     private ReaderView reader;
     private SetupView setup;
-    private boolean refreshing;
+    private ExploreView explore;
+    private boolean refreshing, again;
     private int opening;   // counts taps, so a slow article doesn't open over a later choice
 
     @Override
@@ -110,10 +111,18 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
 
     @Override
     public void refresh() {
-        final List<Pub> pubs = prefs.pubs();
-        if (refreshing || pubs.isEmpty()) return;
+        fetch(prefs.pubs());
+    }
+
+    /** Fetches the feeds of these publications; whatever else is kept stays as it is. */
+    private void fetch(final List<Pub> pubs) {
+        if (pubs.isEmpty()) return;
+        if (refreshing) {   // one at a time: a full refresh follows the one under way
+            again = true;
+            return;
+        }
         refreshing = true;
-        inbox.status("Fetching posts from " + pubs.size() + " publications…");
+        inbox.status("Fetching posts from " + pubs.size() + (pubs.size() == 1 ? " publication…" : " publications…"));
         final AtomicInteger left = new AtomicInteger(pubs.size()), failed = new AtomicInteger();
         for (final Pub pub : pubs)
             work.execute(() -> {
@@ -124,20 +133,68 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
                 }
                 final int n = left.decrementAndGet();
                 if (n == 0) {
-                    Set<String> hosts = new HashSet<>();
-                    for (Pub q : pubs) hosts.add(q.host);
-                    final Set<String> ids = store.saveAndPrune(hosts, prefs.savedIds());
+                    final Set<String> ids = store.saveAndPrune(hosts(), prefs.savedIds());
                     ui.post(() -> {
                         refreshing = false;
                         prefs.keepOnly(ids);
-                        if (failed.get() < pubs.size()) prefs.lastRefresh(System.currentTimeMillis());
+                        if (failed.get() < pubs.size() && pubs.size() > 1) prefs.lastRefresh(System.currentTimeMillis());
                         inbox.posts(store.all());
                         inbox.status(summary() + (failed.get() > 0 ? "  ·  " + failed.get() + " couldn't be reached" : ""));
+                        if (again) {
+                            again = false;
+                            refresh();
+                        }
                     });
                 } else if (n % 8 == 0) {   // a few repaints, not one per publication
                     ui.post(() -> inbox.status("Fetching posts… " + n + " publications to go"));
                 }
             });
+    }
+
+    private Set<String> hosts() {
+        Set<String> out = new HashSet<>();
+        for (Pub q : prefs.pubs()) out.add(q.host);
+        return out;
+    }
+
+    // ------------------------------------------------------------ explore
+    @Override
+    public void explore() {
+        explore = new ExploreView(this, this);
+        show(explore);
+    }
+
+    @Override
+    public void load(Runnable inBackground) {
+        work.execute(inBackground);
+    }
+
+    @Override
+    public boolean following(String host) {
+        return hosts().contains(host);
+    }
+
+    @Override
+    public void follow(Substack.Found f, boolean on) {
+        List<Pub> pubs = prefs.pubs();
+        for (int i = pubs.size() - 1; i >= 0; i--) if (pubs.get(i).host.equals(f.host)) pubs.remove(i);
+        final Pub added = new Pub(f.name, f.host, true);
+        if (on) pubs.add(added);
+        prefs.pubs(pubs);
+        if (on) {
+            List<Pub> one = new ArrayList<>();
+            one.add(added);
+            fetch(one);
+        } else {   // its posts go now, except any on the reading list
+            work.execute(() -> {
+                final Set<String> ids = store.saveAndPrune(hosts(), prefs.savedIds());
+                ui.post(() -> {
+                    prefs.keepOnly(ids);
+                    inbox.posts(store.all());
+                    inbox.status(summary());
+                });
+            });
+        }
     }
 
     @Override
@@ -269,7 +326,8 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
 
     @Override
     public void onBackPressed() {
-        if (reader.getParent() != null || (setup != null && setup.getParent() != null && !prefs.pubs().isEmpty())) back();
+        if (reader.getParent() != null || (explore != null && explore.getParent() != null)
+                || (setup != null && setup.getParent() != null && !prefs.pubs().isEmpty())) back();
         else finish();
     }
 

@@ -14,8 +14,9 @@ It is an ordinary Android app you open and close, not a Supernote plugin. Everyt
 - **Inbox.** The newest posts across everything you follow, eight to a screen, with a dot beside the ones you haven't opened. Swipe or tap **Older** and **Newer** to turn the page.
 - **Reader.** Whole pages, never scrolling. Tap the right third of the screen (or swipe) for the next page, the left third to go back, the middle for the menu: back to the inbox, smaller or larger text, close. Pictures are shown in shades of grey. It remembers the page you stopped on.
 - **Footnotes and links.** Tap a footnote mark and the note rises from the foot of the page; tap anywhere to put it away, or **Go to the notes** to read it at the end (tap its number there to come back). Tap a link and SuperStack asks before opening it in the tablet's browser. If the link is to a post already kept on the tablet, you can read it here instead.
+- **Explore.** Substack's own categories (Culture, Technology, Business and the rest), and under each the publications Substack ranks highest in it, 25 at a time, marked *free* or *some posts are paid*. Tap one to read what it's about and **Follow** it; its posts are fetched straight away and join your inbox. **Stop following** works the same way. A publication followed here stays when you re-import your profile.
 - **Passages.** Hold a finger on a sentence and it's picked out on grey. Tap another word to stretch the passage to it (swipe to carry on over the page), then choose where it goes. **Save to file** adds it, with the post's title and address, to `Document › SuperStack › Passages.txt` on the tablet, which syncs like any other document. If an app on the tablet accepts selected text, it gets a button of its own (one that calls itself a digest comes first), and **Share…** appears if the tablet has anything to share text with. SuperStack can't write into Supernote's Digest directly: there is no public way for a sideloaded app to do that.
-- **Reading list.** Hold a finger on a post in the inbox, or choose **Save for later** in the reader's menu, and the post gets a bookmark and goes on your reading list. Posts on the list are kept on the tablet however many newer ones arrive, until you take them off the same way. **Reading list** in the bar along the bottom shows just those, most recently added first. Every post you've started shows how far through it you are.
+- **Reading list.** Hold a finger on a post in the inbox, or choose **Save for later** in the reader's menu, and the post gets a bookmark and goes on your reading list. Posts on the list are kept on the tablet however many newer ones arrive, until you take them off the same way. **Saved** in the bar along the bottom shows just those, most recently added first. Every post you've started shows how far through it you are.
 - **Offline.** The ten newest posts of each publication are kept on the tablet, so once they're fetched you can read with Wi-Fi off. A post's pictures are fetched the first time you open it.
 
 **Free posts only.** A paid post arrives as the preview Substack gives everyone.
@@ -47,12 +48,12 @@ That writes `android/build/SuperStack.apk`, signed with a throwaway key made in 
 | File | What it does |
 |---|---|
 | `Main.java` | The one screen: switches between inbox, article and setup, and fetches in the background |
-| `Substack.java` | Reads the publications on a public profile (`substack.com/api/v1/user/<name>/public_profile`, unofficial) |
+| `Substack.java` | Reads the publications on a public profile, the categories and each category's ranking (`substack.com/api/v1/…`, unofficial) |
 | `Rss.java` | Reads a publication's feed (`https://<publication>/feed`) |
 | `Clean.java` | Turns Substack's web HTML into plain reading HTML |
 | `Article.java` | Builds the styled text of an article, pictures included |
 | `ReaderView.java` | Cuts that text into pages and draws them |
-| `InboxView.java`, `SetupView.java`, `Bar.java`, `Ink.java` | The other screens and drawing helpers |
+| `InboxView.java`, `ExploreView.java`, `SetupView.java`, `Bar.java`, `Ink.java` | The other screens and drawing helpers |
 | `Store.java`, `Prefs.java` | What's kept on the tablet |
 
 Everything SuperStack keeps is in the app's own private storage, and uninstalling it removes all of it, except the passages file, which is yours and stays in Document › SuperStack.

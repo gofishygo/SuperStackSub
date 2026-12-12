@@ -20,6 +20,7 @@ import java.util.Locale;
 final class InboxView extends View {
     interface Listener {
         void open(Post p);
+        void explore();
         void refresh();
         void setup();
         void close();
@@ -127,7 +128,7 @@ final class InboxView extends View {
             if (i > 0) k.rule(c, M, w - M, y, 2);
         }
         bar.words = new String[]{"‹ Newer", (page + 1) + " of " + pages(), "Older ›",
-                listOnly ? "All posts" : "Reading list" + (saved > 0 ? " " + saved : ""), "Refresh", "Setup", "Close"};
+                listOnly ? "All posts" : "Saved" + (saved > 0 ? " " + saved : ""), "Explore", "Refresh", "Setup", "Close"};
         bar.draw(c, k, w, h);
     }
 
@@ -160,9 +161,10 @@ final class InboxView extends View {
             listOnly = !listOnly;
             page = 0;
             pick();
-        } else if (b == 4) on.refresh();
-        else if (b == 5) on.setup();
-        else if (b == 6) on.close();
+        } else if (b == 4) on.explore();
+        else if (b == 5) on.refresh();
+        else if (b == 6) on.setup();
+        else if (b == 7) on.close();
         else if (b < 0 && e.getY() > TOP) {
             int n = rows();
             int at = page * n + (int) ((e.getY() - TOP) / ((float) (getHeight() - TOP - Bar.H) / n));

@@ -108,9 +108,34 @@ public class PreviewTest {
         View root = ((ViewGroup) main.findViewById(android.R.id.content)).getChildAt(0);
         shot(root, "1-inbox");
         View inboxView = ((ViewGroup) root).getChildAt(0);
-        tap(inboxView, 960, 2500);   // Reading list
+        tap(inboxView, 840, 2500);   // Saved
         shot(root, "1b-reading-list");
-        tap(inboxView, 960, 2500);   // All posts
+        tap(inboxView, 840, 2500);   // All posts
+
+        // Explore: categories, a category's ranking, and following a publication from it.
+        tap(inboxView, 1080, 2500);
+        ExploreView ex = (ExploreView) ((ViewGroup) root).getChildAt(0);
+        for (int i = 0; i < 300 && ex.busy(); i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(100);
+        }
+        shot(root, "16-explore-categories");
+        tap(ex, 800, 300);           // the second category
+        for (int i = 0; i < 300 && ex.busy(); i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(100);
+        }
+        shot(root, "17-explore-top");
+        tap(ex, 900, 700);           // the second publication
+        shot(root, "18-explore-publication");
+        tap(ex, 400, 2500);          // Follow
+        assertTrue("following adds a publication", new Prefs(ctx).pubs().size() == 2);
+        shot(root, "19-explore-following");
+        tap(ex, 900, 700);
+        tap(ex, 400, 2500);          // Stop following
+        assertTrue("and stopping takes it away", new Prefs(ctx).pubs().size() == 1);
+        tap(ex, 1120, 2500);         // Posts
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
 
         int pick = Integer.getInteger("preview.post", 0);
         main.open(all.get(pick));

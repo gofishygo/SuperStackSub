@@ -55,7 +55,6 @@ final class ReaderView extends View {
         prefs = p;
         on = l;
         setBackgroundColor(0xFFFFFFFF);
-        bar.words = new String[]{"‹ Inbox", "A −", "A +", "Close"};
         tp.setColor(Ink.INK);
         tp.linkColor = Ink.INK;
     }
@@ -75,6 +74,7 @@ final class ReaderView extends View {
         menu = false;
         sheetTitle = null;
         paginate(prefs.position(p.id));
+        if (!pages.isEmpty() && layout != null && pages.size() == 1) remember();   // a one-page post is finished on sight
         invalidate();
     }
 
@@ -150,11 +150,19 @@ final class ReaderView extends View {
             c.restore();
             if (sheetActions.length > 0) sheetBar.draw(c, k, w, h);
         } else if (menu) {
+            bar.words = new String[]{"‹ Posts", prefs.isSaved(post.id) ? "On reading list ✓" : "Save for later", "A −", "A +", "Close"};
             bar.draw(c, k, w, h);
         } else {
             k.label(c, post.pub, SIDE, h - 80, 26, Ink.MID, -1, w / 2f);
             k.text(c, (page + 1) + " / " + pages.size(), w - SIDE, h - 80, 30, 500, false, Ink.MID, 1, 0);
         }
+    }
+
+    /** Notes the page you are on, and how far through the post that is. */
+    private void remember() {
+        int at = layout.getLineStart(pages.get(page)[0]);
+        prefs.position(post.id, at);
+        prefs.progress(post.id, page == pages.size() - 1 ? 100 : Math.round(100f * at / Math.max(1, text.length())));
     }
 
     // ------------------------------------------------------------ links and footnotes
@@ -188,7 +196,7 @@ final class ReaderView extends View {
     private void jump(int offset) {
         if (offset < 0) return;
         for (int i = 0; i < pages.size(); i++) if (layout.getLineStart(pages.get(i)[0]) <= offset) page = i;
-        prefs.position(post.id, layout.getLineStart(pages.get(page)[0]));
+        remember();
     }
 
     /** For the preview harness: turns to the page holding the first link to {@code url} and says where on screen it is. */
@@ -288,7 +296,7 @@ final class ReaderView extends View {
         if (to == page && !menu) return;
         page = to;
         menu = false;
-        prefs.position(post.id, layout.getLineStart(pages.get(page)[0]));
+        remember();
         invalidate();
     }
 
@@ -322,9 +330,12 @@ final class ReaderView extends View {
         if (menu) {
             int b = bar.hit(e.getX(), e.getY(), getWidth(), getHeight());
             if (b == 0) on.back();
-            else if (b == 1) resize(-1);
-            else if (b == 2) resize(1);
-            else if (b == 3) on.close();
+            else if (b == 1) {
+                prefs.toggleSaved(post.id);
+                invalidate();
+            } else if (b == 2) resize(-1);
+            else if (b == 3) resize(1);
+            else if (b == 4) on.close();
             else {
                 menu = false;
                 invalidate();

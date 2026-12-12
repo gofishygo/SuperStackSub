@@ -77,17 +77,40 @@ public class PreviewTest {
         prefs.handle("yourname");
         prefs.lastRefresh(System.currentTimeMillis());
         Store store = new Store(ctx);
-        store.merge("on.substack.com", feed.posts);
+        store.merge("on.substack.com", feed.posts, new HashSet<String>());
         Set<String> hosts = new HashSet<>();
         hosts.add("on.substack.com");
-        store.saveAndPrune(hosts);
+        store.saveAndPrune(hosts, new HashSet<String>());
         List<Post> all = store.all();
         prefs.markRead(all.get(1).id);
         prefs.markRead(all.get(3).id);
 
+        // The reading list: a saved post outlives a refresh in which its publication has moved on.
+        Post old = all.get(all.size() - 1);
+        prefs.toggleSaved(old.id);
+        prefs.toggleSaved(all.get(2).id);
+        prefs.progress(all.get(2).id, 37);
+        List<Post> newer = Rss.parse(xml, "on.substack.com").posts.subList(0, 4);
+        store.merge("on.substack.com", newer, prefs.savedIds());
+        store.saveAndPrune(hosts, prefs.savedIds());
+        all = store.all();
+        boolean survived = false;
+        for (Post p : all) survived |= p.id.equals(old.id);
+        assertTrue("a saved post survives a refresh", survived);
+        assertTrue("unsaved old posts go", all.size() == 5);
+        assertTrue("its text is still there", store.html(old).length() > 100);
+        store.merge("on.substack.com", Rss.parse(xml, "on.substack.com").posts, prefs.savedIds());
+        store.saveAndPrune(hosts, prefs.savedIds());
+        all = store.all();
+        assertTrue("no duplicates after the next refresh", all.size() == 10);
+
         Main main = Robolectric.buildActivity(Main.class).setup().get();
         View root = ((ViewGroup) main.findViewById(android.R.id.content)).getChildAt(0);
         shot(root, "1-inbox");
+        View inboxView = ((ViewGroup) root).getChildAt(0);
+        tap(inboxView, 960, 2500);   // Reading list
+        shot(root, "1b-reading-list");
+        tap(inboxView, 960, 2500);   // All posts
 
         int pick = Integer.getInteger("preview.post", 0);
         main.open(all.get(pick));
@@ -100,7 +123,7 @@ public class PreviewTest {
         }
         tap(reader, 960, 1200);
         shot(root, "3-reader-menu");
-        tap(reader, 1200, 2500);   // A +
+        tap(reader, 1340, 2500);   // A +
         shot(root, "4-reader-larger");
 
         // A post with footnotes and links: tap the first note mark, then the first ordinary link.

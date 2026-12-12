@@ -111,7 +111,7 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
         for (final Pub pub : pubs)
             work.execute(() -> {
                 try {
-                    store.merge(pub.host, Rss.parse(Net.getBytes(pub.feedUrl()), pub.host).posts);
+                    store.merge(pub.host, Rss.parse(Net.getBytes(pub.feedUrl()), pub.host).posts, prefs.savedIds());
                 } catch (Exception e) {
                     failed.incrementAndGet();
                 }
@@ -119,7 +119,7 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
                 if (n == 0) {
                     Set<String> hosts = new HashSet<>();
                     for (Pub q : pubs) hosts.add(q.host);
-                    final Set<String> ids = store.saveAndPrune(hosts);
+                    final Set<String> ids = store.saveAndPrune(hosts, prefs.savedIds());
                     ui.post(() -> {
                         refreshing = false;
                         prefs.keepOnly(ids);

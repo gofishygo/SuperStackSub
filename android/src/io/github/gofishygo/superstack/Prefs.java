@@ -4,9 +4,11 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -72,6 +74,52 @@ final class Prefs {
         if (read.add(id)) sp.edit().putStringSet("read", new HashSet<>(read)).apply();
     }
 
+    // ------------------------------------------------------------ the reading list
+    /** Every post on the reading list, with when it was put there. */
+    private synchronized JSONObject savedMap() {
+        try {
+            return new JSONObject(sp.getString("saved", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    synchronized Set<String> savedIds() {
+        Set<String> out = new HashSet<>();
+        for (Iterator<String> i = savedMap().keys(); i.hasNext(); ) out.add(i.next());
+        return out;
+    }
+
+    boolean isSaved(String id) {
+        return savedMap().has(id);
+    }
+
+    long savedAt(String id) {
+        return savedMap().optLong(id);
+    }
+
+    /** Puts a post on the reading list, or takes it off. */
+    synchronized boolean toggleSaved(String id) {
+        JSONObject m = savedMap();
+        boolean now = !m.has(id);
+        try {
+            if (now) m.put(id, System.currentTimeMillis());
+            else m.remove(id);
+        } catch (Exception ignored) {
+        }
+        sp.edit().putString("saved", m.toString()).commit();
+        return now;
+    }
+
+    /** How far through a post you are, 0 to 100. */
+    int progress(String id) {
+        return sp.getInt("pct_" + id, 0);
+    }
+
+    void progress(String id, int pct) {
+        sp.edit().putInt("pct_" + id, pct).apply();
+    }
+
     /** Where in the article's text the page you stopped on begins. */
     int position(String id) {
         return sp.getInt("pos_" + id, 0);
@@ -84,7 +132,8 @@ final class Prefs {
     /** Forgets what is known about posts that are no longer kept. */
     void keepOnly(Set<String> ids) {
         SharedPreferences.Editor e = sp.edit();
-        for (String k : sp.getAll().keySet()) if (k.startsWith("pos_") && !ids.contains(k.substring(4))) e.remove(k);
+        for (String k : sp.getAll().keySet())
+            if ((k.startsWith("pos_") || k.startsWith("pct_")) && !ids.contains(k.substring(4))) e.remove(k);
         read.retainAll(ids);
         e.putStringSet("read", new HashSet<>(read)).apply();
     }

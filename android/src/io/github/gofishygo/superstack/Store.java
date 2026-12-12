@@ -39,12 +39,20 @@ final class Store {
         return out;
     }
 
-    /** Replaces what is kept for one publication with the newest of what its feed now holds. */
-    synchronized void merge(String host, List<Post> fresh) throws Exception {
+    /**
+     * Replaces what is kept for one publication with the newest of what its feed now holds.
+     * Posts on the reading list stay, however old they are.
+     */
+    synchronized void merge(String host, List<Post> fresh, Set<String> saved) throws Exception {
         List<Post> sorted = new ArrayList<>(fresh);
         Collections.sort(sorted, (a, b) -> Long.compare(b.date, a.date));
         if (sorted.size() > KEEP) sorted = sorted.subList(0, KEEP);
-        for (int i = posts.size() - 1; i >= 0; i--) if (posts.get(i).host.equals(host)) posts.remove(i);
+        Set<String> now = new HashSet<>();
+        for (Post p : sorted) now.add(p.id);
+        for (int i = posts.size() - 1; i >= 0; i--) {
+            Post old = posts.get(i);
+            if (old.host.equals(host) && !(saved.contains(old.id) && !now.contains(old.id))) posts.remove(i);
+        }
         for (Post p : sorted) {
             Files.write(new File(dir, p.id + ".html").toPath(), p.html.getBytes(StandardCharsets.UTF_8));
             p.html = null;
@@ -52,9 +60,10 @@ final class Store {
         }
     }
 
-    /** Writes the list, and removes posts and pictures of publications no longer followed. */
-    synchronized Set<String> saveAndPrune(Set<String> hosts) {
-        for (int i = posts.size() - 1; i >= 0; i--) if (!hosts.contains(posts.get(i).host)) posts.remove(i);
+    /** Writes the list, and removes posts and pictures of publications no longer followed (the reading list stays). */
+    synchronized Set<String> saveAndPrune(Set<String> hosts, Set<String> saved) {
+        for (int i = posts.size() - 1; i >= 0; i--)
+            if (!hosts.contains(posts.get(i).host) && !saved.contains(posts.get(i).id)) posts.remove(i);
         Set<String> ids = new HashSet<>();
         JSONArray a = new JSONArray();
         try {

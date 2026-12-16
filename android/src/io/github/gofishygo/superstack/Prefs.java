@@ -50,6 +50,15 @@ final class Prefs {
         sp.edit().putString("pubs", a.toString()).apply();
     }
 
+    /** Which of Ink.FONTS articles are set in. */
+    int font() {
+        return sp.getInt("font", 0);
+    }
+
+    void font(int f) {
+        sp.edit().putInt("font", f).apply();
+    }
+
     int sizeStep() {
         return Math.max(0, Math.min(SIZES.length - 1, sp.getInt("size", 3)));
     }

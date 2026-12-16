@@ -64,7 +64,8 @@ final class Article {
 
         SpannableStringBuilder t = new SpannableStringBuilder();
         add(t, p.pub.toUpperCase() + "\n", new TypefaceSpan(Ink.face(700, false)), new RelativeSizeSpan(0.62f));
-        add(t, p.title + "\n", new TypefaceSpan(Ink.face(700, true)), new RelativeSizeSpan(1.85f));
+        add(t, p.title + "\n", Ink.font == 0 ? new TypefaceSpan(Ink.face(700, true)) : new StyleSpan(android.graphics.Typeface.BOLD),
+                new RelativeSizeSpan(Ink.font == 2 ? 1.5f : 1.85f));   // OpenDyslexic runs wide
         if (!p.subtitle.isEmpty()) add(t, p.subtitle + "\n", new StyleSpan(android.graphics.Typeface.ITALIC), new RelativeSizeSpan(1.12f));
         String by = p.author;
         if (p.date > 0) by += (by.isEmpty() ? "" : "  ·  ") + new SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(new Date(p.date));

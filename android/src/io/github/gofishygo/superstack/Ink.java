@@ -5,6 +5,9 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.fonts.Font;
+import android.graphics.fonts.FontFamily;
+import android.graphics.fonts.FontStyle;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -38,6 +41,33 @@ final class Ink {
             if (t == null) t = Typeface.create(serif ? Typeface.SERIF : Typeface.SANS_SERIF, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL);
             if (italic) t = Typeface.create(t, Typeface.ITALIC);
             FACES.put(key, t);
+        }
+        return t;
+    }
+
+    /** The typefaces an article can be set in. Each has its own bold and italic. */
+    static final String[] FONTS = {"Newsreader", "Atkinson Hyperlegible", "OpenDyslexic"};
+    static int font;   // the one chosen in Setup
+
+    static Typeface reading(int which) {
+        if (which <= 0 || which >= FONTS.length) return face(440, true);
+        Typeface t = FACES.get("r" + which);
+        if (t == null) {
+            String base = which == 1 ? "fonts/AtkinsonHyperlegible-" : "fonts/OpenDyslexic-", ext = which == 1 ? ".ttf" : ".otf";
+            try {
+                FontFamily.Builder f = null;
+                for (int i = 0; i < 4; i++) {   // weight and slant are stated, not read from the files
+                    Font one = new Font.Builder(assets, base + new String[]{"Regular", "Bold", "Italic", "BoldItalic"}[i] + ext)
+                            .setWeight(i % 2 == 1 ? 700 : 400)
+                            .setSlant(i >= 2 ? FontStyle.FONT_SLANT_ITALIC : FontStyle.FONT_SLANT_UPRIGHT).build();
+                    if (f == null) f = new FontFamily.Builder(one);
+                    else f.addFont(one);
+                }
+                t = new Typeface.CustomFallbackBuilder(f.build()).build();
+            } catch (Exception e) {
+                t = face(440, true);
+            }
+            FACES.put("r" + which, t);
         }
         return t;
     }

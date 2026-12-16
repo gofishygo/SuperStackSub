@@ -64,6 +64,29 @@ final class SetupView extends ScrollView {
 
         status = words(c, "", 36, 600, false);
         col.addView(status, gap(40));
+        col.addView(words(c, "Reading font", 44, 700, false), gap(60));
+        col.addView(words(c, "The typeface articles are set in. Atkinson Hyperlegible is drawn so that similar letters are easy to tell apart; "
+                + "OpenDyslexic has weighted letter shapes that some readers with dyslexia find easier to follow.", 36, 400, true), gap(16));
+        LinearLayout fonts = new LinearLayout(c);
+        fonts.setBaselineAligned(false);   // three typefaces, three baselines: line the boxes up, not the letters
+        final TextView[] picks = new TextView[Ink.FONTS.length];
+        for (int i = 0; i < picks.length; i++) {
+            final int which = i;
+            picks[i] = button(c, Ink.FONTS[i], i == Ink.font);
+            picks[i].setTypeface(Ink.reading(i), android.graphics.Typeface.BOLD);
+            picks[i].setOnClickListener(v -> {
+                prefs.font(which);
+                Ink.font = which;
+                for (int j = 0; j < picks.length; j++) {
+                    picks[j].setTextColor(j == which ? 0xFFFFFFFF : Ink.INK);
+                    picks[j].setBackground(frame(j == which));
+                }
+            });
+            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            fp.rightMargin = 40;
+            fonts.addView(picks[i], fp);
+        }
+        col.addView(fonts, gap(40));
         col.addView(words(c, "A single publication", 44, 700, false), gap(60));
         col.addView(words(c, "To follow one more, type its address in the same box (for example newsletter.substack.com) and tap the button.", 36, 400, true), gap(16));
         list = words(c, "", 32, 500, false);

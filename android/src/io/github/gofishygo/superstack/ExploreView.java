@@ -21,7 +21,7 @@ final class ExploreView extends View {
         void close();
     }
 
-    private static final int M = 120, TOP = 250, COLS = 3, PER = 8, PANEL = 560;
+    private static final int M = 120, TOP = 250, COLS = 3, PANEL = 560;
     private static List<Substack.Cat> cats;   // fetched once and kept while the app is open
     private final Ink k = new Ink();
     private final Bar bar = new Bar(), panelBar = new Bar();
@@ -32,7 +32,7 @@ final class ExploreView extends View {
     private int apiPage, page, asked;          // asked counts requests, so a late answer to an old one is dropped
     private Substack.Found picked;
     private String note = "";
-    private float downX, downY;
+    private final Touch touch = new Touch();
 
     ExploreView(Context c, Listener l) {
         super(c);
@@ -105,8 +105,12 @@ final class ExploreView extends View {
         invalidate();
     }
 
+    private static int per() {   // publications to a screen
+        return Ink.wide() ? 6 : 8;
+    }
+
     private int pages() {
-        return Math.max(1, (found.size() + PER - 1) / PER);
+        return Math.max(1, (found.size() + per() - 1) / per());
     }
 
     @Override
@@ -131,9 +135,9 @@ final class ExploreView extends View {
             }
             bar.words = new String[]{"‹ Posts", "Close"};
         } else {
-            float rowH = (float) bodyH / PER;
-            for (int i = 0; i < PER; i++) {
-                int at = page * PER + i;
+            float rowH = (float) bodyH / per();
+            for (int i = 0; i < per(); i++) {
+                int at = page * per() + i;
                 if (at >= found.size()) break;
                 Substack.Found f = found.get(at);
                 float y = TOP + rowH * i;
@@ -182,19 +186,11 @@ final class ExploreView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (e.getAction() == MotionEvent.ACTION_DOWN) {
-            downX = e.getX();
-            downY = e.getY();
-            return true;
-        }
-        if (e.getAction() != MotionEvent.ACTION_UP) return true;
-        float dx = e.getX() - downX, dy = e.getY() - downY, x = e.getX(), y = e.getY();
+        int t = touch.read(e);
+        if (t == Touch.FORWARD || t == Touch.BACK) turn(t == Touch.FORWARD ? 1 : -1);
+        if (t != Touch.TAP) return true;
+        float x = touch.x, y = touch.y;
         int w = getWidth(), h = getHeight();
-        if (Math.abs(dx) > 150 && Math.abs(dx) > 2 * Math.abs(dy)) {
-            turn(dx < 0 ? 1 : -1);
-            return true;
-        }
-        if (Math.abs(dx) > 40 || Math.abs(dy) > 40) return true;
         if (picked != null) {
             int b = panelBar.hit(x, y, w, h);
             if (b == 0) on.follow(picked, !on.following(picked.host));
@@ -236,7 +232,7 @@ final class ExploreView extends View {
         else if (b < 0 && y < TOP) {
             if (found.isEmpty() && !busy) loadTop(false);
         } else if (b < 0) {
-            int at = page * PER + (int) ((y - TOP) / ((float) (h - TOP - Bar.H) / PER));
+            int at = page * per() + (int) ((y - TOP) / ((float) (h - TOP - Bar.H) / per()));
             if (at < found.size()) {
                 picked = found.get(at);
                 invalidate();

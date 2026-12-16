@@ -24,6 +24,7 @@ import java.util.Map;
 
 /**
  * One article, a page at a time. Tap the right or left third (or swipe) to turn; tap the middle for the menu.
+ * Swiping back on the first page returns to the posts.
  * Tap a footnote mark to read the note in a panel; tap a link to choose whether to open it.
  * Hold a finger on a sentence to pick it out as a passage and send it somewhere.
  */
@@ -63,7 +64,8 @@ final class ReaderView extends View {
     private Runnable[] selActions = {};
     private boolean held;
     private final Runnable hold = this::startPassage;
-    private float downX, downY;
+    private final Touch touch = new Touch();
+    static boolean keepBar;   // Setup: the navigation bar stays at the foot of every page
 
     ReaderView(Context c, Prefs p, Listener l) {
         super(c);
@@ -79,7 +81,7 @@ final class ReaderView extends View {
     }
 
     static int textHeight(int viewHeight) {
-        return viewHeight - TOP - BOTTOM;
+        return viewHeight - TOP - BOTTOM - (keepBar ? 90 : 0);
     }
 
     void show(Post p, Article a) {
@@ -177,12 +179,14 @@ final class ReaderView extends View {
             k.text(c, words(passage()) + " words  ·  tap a word to stretch the passage to it  ·  swipe to turn the page",
                     SIDE, h - Bar.H - 22, 30, 600, false, Ink.INK, -1, w - 2 * SIDE);
             selBar.draw(c, k, w, h);
-        } else if (menu) {
-            bar.words = new String[]{"‹ Posts", prefs.isSaved(post.id) ? "On reading list ✓" : "Save for later", "A −", "A +", "Close"};
-            bar.draw(c, k, w, h);
         } else {
-            k.label(c, post.pub, SIDE, h - 80, 26, Ink.MID, -1, w / 2f);
-            k.text(c, (page + 1) + " / " + pages.size(), w - SIDE, h - 80, 30, 500, false, Ink.MID, 1, 0);
+            float foot = keepBar ? h - Bar.H - 40 : h - 80;
+            k.label(c, post.pub, SIDE, foot, 26, Ink.MID, -1, w / 2f);
+            k.text(c, (page + 1) + " / " + pages.size(), w - SIDE, foot, 30, 500, false, Ink.MID, 1, 0);
+            if (menu || keepBar) {
+                bar.words = new String[]{"‹ Posts", prefs.isSaved(post.id) ? "On reading list ✓" : "Save for later", "A −", "A +", "Close"};
+                bar.draw(c, k, w, h);
+            }
         }
     }
 
@@ -343,7 +347,7 @@ final class ReaderView extends View {
     /** A held finger picks out the sentence under it. */
     private void startPassage() {
         if (layout == null || sheetTitle != null || menu) return;
-        int at = charAt(downX, downY);
+        int at = charAt(touch.x, touch.y);
         if (at < 0) return;
         int a = at, b = at;
         while (a > 0 && text.charAt(a - 1) != '\n'
@@ -458,41 +462,35 @@ final class ReaderView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (e.getAction() == MotionEvent.ACTION_DOWN) {
-            downX = e.getX();
-            downY = e.getY();
+        int t = touch.read(e);
+        if (t == Touch.DOWN) {
             held = false;
             removeCallbacks(hold);
             postDelayed(hold, 600);   // a finger kept still that long picks out a passage
-            return true;
         }
-        if (e.getAction() == MotionEvent.ACTION_MOVE) {
-            if (Math.abs(e.getX() - downX) > 40 || Math.abs(e.getY() - downY) > 40) removeCallbacks(hold);
-            return true;
-        }
+        if (t == Touch.DOWN || t == Touch.NONE) return true;
         removeCallbacks(hold);
-        if (e.getAction() != MotionEvent.ACTION_UP || layout == null || held) return true;
-        float dx = e.getX() - downX, dy = e.getY() - downY;
-        if (Math.abs(dx) > 150 && Math.abs(dx) > 2 * Math.abs(dy)) {
-            turn(dx < 0 ? 1 : -1);
-            return true;
-        }
-        if (Math.abs(dx) > 40 || Math.abs(dy) > 40) return true;
+        if (t == Touch.FAR || t == Touch.END || layout == null || held) return true;
+        if (t == Touch.BACK && page == 0 && sheetTitle == null && selStart < 0) on.back();   // back past the first page: the posts
+        else if (t != Touch.TAP) turn(t == Touch.FORWARD ? 1 : -1);
+        if (t != Touch.TAP) return true;
+        float x = touch.x, y = touch.y;
         if (sheetTitle != null) {
-            int b = sheetActions.length == 0 ? -1 : sheetBar.hit(e.getX(), e.getY(), getWidth(), getHeight());
+            int b = sheetActions.length == 0 ? -1 : sheetBar.hit(x, y, getWidth(), getHeight());
             if (b >= 0) sheetActions[b].run();
-            else if (sheetActions.length > 0) closeSheet();   // a touch anywhere else puts it away
+            else closeSheet();   // a touch anywhere else puts it away
             return true;
         }
         if (selStart >= 0) {
-            int b = selBar.hit(e.getX(), e.getY(), getWidth(), getHeight());
-            int at = b >= 0 ? -1 : charAt(e.getX(), e.getY());
+            int b = selBar.hit(x, y, getWidth(), getHeight());
+            int at = b >= 0 ? -1 : charAt(x, y);
             if (b >= 0) selActions[b].run();
             else if (at >= 0) stretch(at);
             return true;
         }
-        if (menu) {
-            int b = bar.hit(e.getX(), e.getY(), getWidth(), getHeight());
+        if (menu || keepBar) {
+            boolean was = menu;
+            int b = bar.hit(x, y, getWidth(), getHeight());
             if (b == 0) on.back();
             else if (b == 1) {
                 prefs.toggleSaved(post.id);
@@ -500,17 +498,17 @@ final class ReaderView extends View {
             } else if (b == 2) resize(-1);
             else if (b == 3) resize(1);
             else if (b == 4) on.close();
-            else {
+            else if (menu) {
                 menu = false;
                 invalidate();
             }
-            return true;
+            if (b >= 0 || was) return true;
         }
-        URLSpan link = linkAt(e.getX(), e.getY());
+        URLSpan link = linkAt(x, y);
         if (link != null) follow(link);
-        else if (e.getX() < getWidth() / 3f) turn(-1);
-        else if (e.getX() > getWidth() * 2 / 3f) turn(1);
-        else {
+        else if (x < getWidth() / 3f) turn(-1);
+        else if (x > getWidth() * 2 / 3f) turn(1);
+        else if (!keepBar) {
             menu = true;
             invalidate();
         }

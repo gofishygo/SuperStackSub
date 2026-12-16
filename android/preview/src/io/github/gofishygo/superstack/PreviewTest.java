@@ -103,6 +103,11 @@ public class PreviewTest {
         store.saveAndPrune(hosts, prefs.savedIds());
         all = store.all();
         assertTrue("no duplicates after the next refresh", all.size() == 10);
+        assertTrue("no half-written files are left", new File(ctx.getFilesDir(), "posts").list().length == 10);
+        org.junit.Assert.assertEquals("bullets inside a numbered list keep their bullets",
+                "<p>1.&nbsp;one</p><ul><li>dot</li></ul></p><p>2.&nbsp;two</p>", Clean.html("<ol><li><p>one</p><ul><li><p>dot</p></li></ul></li><li><p>two</p></li></ol>"));
+        org.junit.Assert.assertEquals("a numbered list inside another counts for itself",
+                "<p>1.&nbsp;one<p>1.&nbsp;inner</p></p><p>2.&nbsp;two</p>", Clean.html("<ol><li>one<ol start=\"1\"><li>inner</li></ol></li><li>two</li></ol>"));
 
         Main main = Robolectric.buildActivity(Main.class).setup().get();
         View root = ((ViewGroup) main.findViewById(android.R.id.content)).getChildAt(0);
@@ -230,9 +235,61 @@ public class PreviewTest {
             tap(reader, 1700, 1200);
             shot(root, "20-font-" + f + "-p2");
         }
-        new Prefs(ctx).font(2);
-
+        Ink.font = 0;
         main.setup();
         shot(root, "5-setup");
+
+        // The pen: a slip a finger wouldn't get away with, and a touch cut short by the palm, are both taps.
+        Touch tt = new Touch();
+        long p0 = android.os.SystemClock.uptimeMillis() + 5000;
+        tt.read(pen(p0, p0, MotionEvent.ACTION_DOWN, 500, 500));
+        org.junit.Assert.assertEquals("a pen that slips still taps", Touch.TAP, tt.read(pen(p0, p0 + 80, MotionEvent.ACTION_UP, 570, 540)));
+        tt.read(pen(p0 + 1000, p0 + 1000, MotionEvent.ACTION_DOWN, 500, 500));
+        org.junit.Assert.assertEquals("a pen's touch cut short still taps", Touch.TAP, tt.read(pen(p0 + 1000, p0 + 1100, MotionEvent.ACTION_CANCEL, 505, 505)));
+        org.junit.Assert.assertEquals("the palm beside the pen is ignored", Touch.NONE,
+                tt.read(MotionEvent.obtain(p0 + 1150, p0 + 1150, MotionEvent.ACTION_DOWN, 900, 2000, 0)));
+        tt.read(MotionEvent.obtain(p0 + 3000, p0 + 3000, MotionEvent.ACTION_DOWN, 500, 500, 0));
+        org.junit.Assert.assertEquals("a finger that slips doesn't tap", Touch.END,
+                tt.read(MotionEvent.obtain(p0 + 3000, p0 + 3080, MotionEvent.ACTION_UP, 570, 540, 0)));
+
+        // Every word in OpenDyslexic, the bar kept on, and a swipe back from the first page.
+        Ink.font = 2;
+        Ink.everywhere = true;
+        ReaderView.keepBar = true;
+        main.setup();
+        shot(root, "21-everywhere-setup");
+        main.back();
+        shot(root, "21-everywhere-inbox");
+        new Prefs(ctx).position(all.get(0).id, 0);
+        main.open(all.get(0));
+        settle(root, ReaderView.class);
+        shot(root, "21-everywhere-reader");
+        long s0 = android.os.SystemClock.uptimeMillis() + 20000;
+        reader.dispatchTouchEvent(MotionEvent.obtain(s0, s0, MotionEvent.ACTION_DOWN, 500, 1200, 0));
+        reader.dispatchTouchEvent(MotionEvent.obtain(s0, s0 + 100, MotionEvent.ACTION_UP, 1100, 1220, 0));
+        settle(root, InboxView.class);   // fails if the swipe didn't lead back to the posts
+        main.explore();
+        shot(root, "21-everywhere-explore");
+        Ink.font = 3;
+        main.setup();
+        shot(root, "22-playfair-setup");
+        main.back();
+        shot(root, "22-playfair-inbox");
+        Ink.font = 1;
+        inboxView.invalidate();
+        shot(root, "22-atkinson-inbox");
+    }
+
+    private static MotionEvent pen(long down, long at, int action, float x, float y) {
+        MotionEvent.PointerProperties p = new MotionEvent.PointerProperties();
+        p.id = 0;
+        p.toolType = MotionEvent.TOOL_TYPE_STYLUS;
+        MotionEvent.PointerCoords c = new MotionEvent.PointerCoords();
+        c.x = x;
+        c.y = y;
+        c.pressure = 1;
+        c.size = 1;
+        return MotionEvent.obtain(down, at, action, 1, new MotionEvent.PointerProperties[]{p}, new MotionEvent.PointerCoords[]{c},
+                0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0);
     }
 }

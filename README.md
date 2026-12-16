@@ -24,7 +24,9 @@ It is an ordinary Android app you open and close, not a Supernote plugin. Everyt
 
 ## Install
 
-Sideload it with adb over USB:
+**On Windows:** put `install.bat` (from this repository) in the same folder as the `.apk` and double-click it. It fetches Google's `adb` tool if the computer doesn't have it, waits for the tablet, and installs the app. You still do step 1 below on the tablet.
+
+By hand, on any computer, sideload it with adb over USB:
 
 1. On the Supernote: **Settings → Security & Privacy → Sideloading**, switch it on, and plug the tablet into the computer.
 2. Run `adb install SuperStack.apk` (to update later: `adb install -r SuperStack.apk`).

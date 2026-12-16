@@ -12,8 +12,10 @@ final class Bar {
         c.drawRect(0, h - H, w, h, k.fill);
         k.rule(c, 0, w, h - H, 4);
         float cell = (float) w / words.length;
+        float size = 38;   // the words shrink together until the longest fits its cell
+        for (String s : words) while (size > 24 && k.width(s, size, 600) > cell - 20) size -= 2;
         for (int i = 0; i < words.length; i++) {
-            k.text(c, words[i], cell * i + cell / 2, h - H / 2f + 14, 38, 600, false, Ink.INK, 0, cell - 20);
+            k.text(c, words[i], cell * i + cell / 2, h - H / 2f + 14, size, 600, false, Ink.INK, 0, cell - 20);
             if (i > 0) k.rule(c, cell * i, cell * i + 2, h - H + 30, H - 60);
         }
     }

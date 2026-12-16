@@ -36,7 +36,7 @@ final class InboxView extends View {
     private final Path ribbon = new Path();
     private String status = "";
     private int page;
-    private float downX, downY;
+    private final Touch touch = new Touch();
 
     InboxView(Context c, Prefs p, Listener l) {
         super(c);
@@ -69,7 +69,7 @@ final class InboxView extends View {
     }
 
     private int rows() {
-        return Math.max(1, (getHeight() - TOP - Bar.H) / ROW);
+        return Math.max(1, (getHeight() - TOP - Bar.H) / (Ink.wide() ? 330 : Ink.everywhere && Ink.font > 0 ? 300 : ROW));   // taller faces get taller rows
     }
 
     private int pages() {
@@ -142,19 +142,11 @@ final class InboxView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (e.getAction() == MotionEvent.ACTION_DOWN) {
-            downX = e.getX();
-            downY = e.getY();
-            return true;
-        }
-        if (e.getAction() != MotionEvent.ACTION_UP) return true;
-        float dx = e.getX() - downX, dy = e.getY() - downY;
-        if (Math.abs(dx) > 150 && Math.abs(dx) > 2 * Math.abs(dy)) {   // a swipe turns the page
-            turn(dx < 0 ? 1 : -1);
-            return true;
-        }
-        if (Math.abs(dx) > 40 || Math.abs(dy) > 40) return true;
-        int b = bar.hit(e.getX(), e.getY(), getWidth(), getHeight());
+        int t = touch.read(e);
+        if (t == Touch.FORWARD || t == Touch.BACK) turn(t == Touch.FORWARD ? 1 : -1);   // a swipe turns the page
+        if (t != Touch.TAP) return true;
+        float x = touch.x, y = touch.y;
+        int b = bar.hit(x, y, getWidth(), getHeight());
         if (b == 0) turn(-1);
         else if (b == 2) turn(1);
         else if (b == 3) {
@@ -165,11 +157,11 @@ final class InboxView extends View {
         else if (b == 5) on.refresh();
         else if (b == 6) on.setup();
         else if (b == 7) on.close();
-        else if (b < 0 && e.getY() > TOP) {
+        else if (b < 0 && y > TOP) {
             int n = rows();
-            int at = page * n + (int) ((e.getY() - TOP) / ((float) (getHeight() - TOP - Bar.H) / n));
+            int at = page * n + (int) ((y - TOP) / ((float) (getHeight() - TOP - Bar.H) / n));
             if (at >= posts.size()) return true;
-            if (e.getEventTime() - e.getDownTime() >= 600) {   // a held finger puts the post on the reading list, or takes it off
+            if (touch.held >= 600) {   // a held finger puts the post on the reading list, or takes it off
                 prefs.toggleSaved(posts.get(at).id);
                 pick();
             } else on.open(posts.get(at));

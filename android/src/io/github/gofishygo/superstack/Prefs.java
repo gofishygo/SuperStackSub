@@ -59,6 +59,15 @@ final class Prefs {
         sp.edit().putInt("font", f).apply();
     }
 
+    /** A yes-or-no choice from Setup. */
+    boolean on(String key) {
+        return sp.getBoolean(key, false);
+    }
+
+    void on(String key, boolean yes) {
+        sp.edit().putBoolean(key, yes).apply();
+    }
+
     int sizeStep() {
         return Math.max(0, Math.min(SIZES.length - 1, sp.getInt("size", 3)));
     }

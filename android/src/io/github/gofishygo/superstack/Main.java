@@ -52,6 +52,8 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
         Ink.init(getAssets());
         prefs = new Prefs(this);
         Ink.font = prefs.font();
+        Ink.everywhere = prefs.on("everywhere");
+        ReaderView.keepBar = prefs.on("keepbar");
         store = new Store(this);
         root = new FrameLayout(this);
         setContentView(root);

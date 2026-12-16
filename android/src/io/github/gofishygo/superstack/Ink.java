@@ -26,9 +26,18 @@ final class Ink {
         assets = a;
     }
 
+    static boolean everywhere;   // the reading font for every word in the app, not only articles
+
+    /** True when the app's own words are in OpenDyslexic, which needs more room than the others. */
+    static boolean wide() {
+        return everywhere && font == 2;
+    }
+
     /** Newsreader (serif) or Figtree (sans) at a weight. Body sizes use Newsreader's sturdier small-size cut. */
-    static Typeface face(int weight, boolean serif, boolean italic) {
-        String key = (serif ? "s" : "f") + weight + italic;
+    static Typeface face(int weight, boolean serif) {
+        if (everywhere && font > 0) return Typeface.create(reading(font), weight >= 600 ? Typeface.BOLD : Typeface.NORMAL);
+        serif |= everywhere;
+        String key = (serif ? "s" : "f") + weight;
         Typeface t = FACES.get(key);
         if (t == null) {
             try {
@@ -39,41 +48,53 @@ final class Ink {
                 t = null;
             }
             if (t == null) t = Typeface.create(serif ? Typeface.SERIF : Typeface.SANS_SERIF, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL);
-            if (italic) t = Typeface.create(t, Typeface.ITALIC);
             FACES.put(key, t);
         }
         return t;
     }
 
     /** The typefaces an article can be set in. Each has its own bold and italic. */
-    static final String[] FONTS = {"Newsreader", "Atkinson Hyperlegible", "OpenDyslexic"};
+    static final String[] FONTS = {"Newsreader", "Atkinson Hyperlegible", "OpenDyslexic", "Playfair Display"};
     static int font;   // the one chosen in Setup
 
     static Typeface reading(int which) {
-        if (which <= 0 || which >= FONTS.length) return face(440, true);
+        if (which <= 0 || which >= FONTS.length) return plain();
         Typeface t = FACES.get("r" + which);
         if (t == null) {
             String base = which == 1 ? "fonts/AtkinsonHyperlegible-" : "fonts/OpenDyslexic-", ext = which == 1 ? ".ttf" : ".otf";
             try {
                 FontFamily.Builder f = null;
                 for (int i = 0; i < 4; i++) {   // weight and slant are stated, not read from the files
-                    Font one = new Font.Builder(assets, base + new String[]{"Regular", "Bold", "Italic", "BoldItalic"}[i] + ext)
-                            .setWeight(i % 2 == 1 ? 700 : 400)
+                    Font.Builder b = which == 3   // Playfair is two files that hold every weight
+                            ? new Font.Builder(assets, i >= 2 ? "fonts/PlayfairDisplay-Italic.ttf" : "fonts/PlayfairDisplay.ttf")
+                                    .setFontVariationSettings("'wght' " + (i % 2 == 1 ? 700 : 400))
+                            : new Font.Builder(assets, base + new String[]{"Regular", "Bold", "Italic", "BoldItalic"}[i] + ext);
+                    Font one = b.setWeight(i % 2 == 1 ? 700 : 400)
                             .setSlant(i >= 2 ? FontStyle.FONT_SLANT_ITALIC : FontStyle.FONT_SLANT_UPRIGHT).build();
                     if (f == null) f = new FontFamily.Builder(one);
                     else f.addFont(one);
                 }
                 t = new Typeface.CustomFallbackBuilder(f.build()).build();
             } catch (Exception e) {
-                t = face(440, true);
+                t = plain();
             }
             FACES.put("r" + which, t);
         }
         return t;
     }
 
-    static Typeface face(int weight, boolean serif) {
-        return face(weight, serif, false);
+    private static Typeface plain() {   // Newsreader for articles, whatever the rest of the app is set in
+        boolean all = everywhere;
+        everywhere = false;
+        Typeface t = face(440, true);
+        everywhere = all;
+        return t;
+    }
+
+    /** How wide a word is at a size. */
+    float width(String s, float size, int weight) {
+        set(size, weight, false, INK);
+        return tp.measureText(s);
     }
 
     final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
@@ -81,7 +102,7 @@ final class Ink {
 
     private void set(float size, int weight, boolean serif, int color) {
         tp.setTypeface(face(weight, serif));
-        tp.setTextSize(size);
+        tp.setTextSize(wide() ? size * 0.84f : size);
         tp.setColor(color);
         tp.setLetterSpacing(0);
     }

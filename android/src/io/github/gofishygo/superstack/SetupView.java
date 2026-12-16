@@ -6,6 +6,7 @@ import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.inputmethod.EditorInfo;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -18,6 +19,7 @@ final class SetupView extends ScrollView {
     interface Listener {
         void add(String typed);
         void done();
+        void setup();
     }
 
     private final TextView status, list;
@@ -67,26 +69,35 @@ final class SetupView extends ScrollView {
         col.addView(words(c, "Reading font", 44, 700, false), gap(60));
         col.addView(words(c, "The typeface articles are set in. Atkinson Hyperlegible is drawn so that similar letters are easy to tell apart; "
                 + "OpenDyslexic has weighted letter shapes that some readers with dyslexia find easier to follow.", 36, 400, true), gap(16));
-        LinearLayout fonts = new LinearLayout(c);
-        fonts.setBaselineAligned(false);   // three typefaces, three baselines: line the boxes up, not the letters
-        final TextView[] picks = new TextView[Ink.FONTS.length];
-        for (int i = 0; i < picks.length; i++) {
+        LinearLayout fonts = null;
+        for (int i = 0; i < Ink.FONTS.length; i++) {   // two to a row
             final int which = i;
-            picks[i] = button(c, Ink.FONTS[i], i == Ink.font);
-            picks[i].setTypeface(Ink.reading(i), android.graphics.Typeface.BOLD);
-            picks[i].setOnClickListener(v -> {
+            TextView pick = button(c, Ink.FONTS[i], i == Ink.font);
+            pick.setTypeface(Ink.reading(i), android.graphics.Typeface.BOLD);
+            pick.setOnClickListener(v -> {
                 prefs.font(which);
                 Ink.font = which;
-                for (int j = 0; j < picks.length; j++) {
-                    picks[j].setTextColor(j == which ? 0xFFFFFFFF : Ink.INK);
-                    picks[j].setBackground(frame(j == which));
-                }
+                on.setup();   // drawn afresh, in case every word is in this font
             });
+            if (i % 2 == 0) {
+                fonts = new LinearLayout(c);
+                fonts.setBaselineAligned(false);   // different typefaces, different baselines: line the boxes up, not the letters
+                col.addView(fonts, gap(40));
+            }
             LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             fp.rightMargin = 40;
-            fonts.addView(picks[i], fp);
+            fonts.addView(pick, fp);
         }
-        col.addView(fonts, gap(40));
+        col.addView(check(c, "Use this font for every word in the app, not only in articles", Ink.everywhere, yes -> {
+            prefs.on("everywhere", yes);
+            Ink.everywhere = yes;
+            on.setup();
+        }), gap(40));
+        col.addView(words(c, "Reading", 44, 700, false), gap(60));
+        col.addView(check(c, "Keep the navigation bar at the foot of the page while reading", ReaderView.keepBar, yes -> {
+            prefs.on("keepbar", yes);
+            ReaderView.keepBar = yes;
+        }), gap(16));
         col.addView(words(c, "A single publication", 44, 700, false), gap(60));
         col.addView(words(c, "To follow one more, type its address in the same box (for example newsletter.substack.com) and tap the button.", 36, 400, true), gap(16));
         list = words(c, "", 32, 500, false);
@@ -123,7 +134,31 @@ final class SetupView extends ScrollView {
         t.setMinHeight(120);
         t.setTextColor(solid ? 0xFFFFFFFF : Ink.INK);
         t.setBackground(frame(solid));
+        pen(t);
         return t;
+    }
+
+    private static CheckBox check(Context c, String s, boolean on, final java.util.function.Consumer<Boolean> then) {
+        final CheckBox b = new CheckBox(c);
+        b.setText(s);
+        b.setTypeface(Ink.face(500, false));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_PX, 38);
+        b.setTextColor(Ink.INK);
+        b.setButtonTintList(android.content.res.ColorStateList.valueOf(Ink.INK));
+        b.setPadding(24, 20, 0, 20);
+        b.setChecked(on);
+        b.setOnClickListener(v -> then.accept(b.isChecked()));
+        pen(b);
+        return b;
+    }
+
+    /** Buttons take their taps through Touch, so the pen's slips are forgiven here as on the other screens. */
+    private static void pen(final android.view.View v) {
+        final Touch t = new Touch();
+        v.setOnTouchListener((x, e) -> {
+            if (t.read(e) == Touch.TAP) v.performClick();
+            return true;
+        });
     }
 
     private static GradientDrawable frame(boolean solid) {

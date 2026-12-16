@@ -220,6 +220,18 @@ public class PreviewTest {
         java.io.File kept2 = new java.io.File(android.os.Environment.getExternalStorageDirectory(), "Document/SuperStack/Passages.txt");
         System.out.println("file: " + (kept2.exists() ? new String(Files.readAllBytes(kept2.toPath()), "UTF-8") : "MISSING"));
 
+        // The other reading fonts: the same post in each.
+        for (int f = 1; f < Ink.FONTS.length; f++) {
+            Ink.font = f;
+            main.back();
+            main.open(all.get(0));
+            settle(root, ReaderView.class);
+            shot(root, "20-font-" + f + "-p1");
+            tap(reader, 1700, 1200);
+            shot(root, "20-font-" + f + "-p2");
+        }
+        new Prefs(ctx).font(2);
+
         main.setup();
         shot(root, "5-setup");
     }

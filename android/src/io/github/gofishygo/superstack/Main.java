@@ -51,6 +51,7 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         Ink.init(getAssets());
         prefs = new Prefs(this);
+        Ink.font = prefs.font();
         store = new Store(this);
         root = new FrameLayout(this);
         setContentView(root);

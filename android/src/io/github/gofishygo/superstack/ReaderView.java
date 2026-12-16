@@ -105,7 +105,7 @@ final class ReaderView extends View {
         int w = textWidth(getWidth()), h = textHeight(getHeight());
         if (w <= 0 || h <= 0 || text == null) return;
         float size = Prefs.SIZES[prefs.sizeStep()];
-        tp.setTypeface(Ink.face(440, true));
+        tp.setTypeface(Ink.reading(Ink.font));
         tp.setTextSize(size);
         layout = StaticLayout.Builder.obtain(text, 0, text.length(), tp, w)
                 .setLineSpacing(size * 0.34f, 1f).setIncludePad(false)

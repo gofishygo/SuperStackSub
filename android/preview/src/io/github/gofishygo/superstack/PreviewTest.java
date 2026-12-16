@@ -31,13 +31,14 @@ import static org.junit.Assert.assertTrue;
 @Config(sdk = 29, qualifiers = "w960dp-h1280dp-port-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PreviewTest {
+    private static int W = 1920, H = 2560;   // the Manta
     private static final File OUT = new File(System.getProperty("preview.out", "out"));
 
     private static void shot(View v, String name) throws Exception {
         Shadows.shadowOf(Looper.getMainLooper()).idle();
-        v.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2560, View.MeasureSpec.EXACTLY));
-        v.layout(0, 0, 1920, 2560);
-        Bitmap b = Bitmap.createBitmap(1920, 2560, Bitmap.Config.ARGB_8888);
+        v.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, W, H);
+        Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         c.drawColor(0xFFFFFFFF);
         v.draw(c);
@@ -62,8 +63,72 @@ public class PreviewTest {
         throw new AssertionError("screen never became " + want.getSimpleName());
     }
 
+    /** The Nomad's smaller screen: the same screens, fitted to it. */
+    @Test
+    @Config(sdk = 29, qualifiers = "w702dp-h936dp-port-xhdpi")
+    public void nomad() throws Exception {
+        W = 1404;
+        H = 1872;
+        android.content.Context ctx = RuntimeEnvironment.getApplication();
+        Rss feed = Rss.parse(Files.readAllBytes(new File(System.getProperty("preview.feed")).toPath()), "on.substack.com");
+        Prefs prefs = new Prefs(ctx);
+        List<Pub> pubs = new ArrayList<>();
+        pubs.add(new Pub(feed.title, "on.substack.com", false));
+        prefs.pubs(pubs);
+        prefs.lastRefresh(System.currentTimeMillis());
+        Store store = new Store(ctx);
+        store.merge("on.substack.com", feed.posts, new HashSet<String>());
+        Set<String> hosts = new HashSet<>();
+        hosts.add("on.substack.com");
+        store.saveAndPrune(hosts, new HashSet<String>());
+        Ink.font = 0;
+        Ink.everywhere = false;
+        ReaderView.keepBar = false;
+
+        Main main = Robolectric.buildActivity(Main.class).setup().get();
+        View root = ((ViewGroup) main.findViewById(android.R.id.content)).getChildAt(0);
+        shot(root, "nomad-1-inbox");
+        View inboxView = ((ViewGroup) root).getChildAt(0);
+        assertTrue("the inbox's canvas is narrower than the Manta's and wider than the Nomad's screen",
+                inboxView.getWidth() > 1404 && inboxView.getWidth() < 1920);
+        main.open(store.all().get(0));
+        settle(root, ReaderView.class);
+        View reader = ((ViewGroup) root).getChildAt(0);
+        shot(root, "nomad-2-reader-p1");
+        // A tap on the right of the real screen (not of the canvas) turns the page.
+        long t = android.os.SystemClock.uptimeMillis();
+        root.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 1300, 900, 0));
+        root.dispatchTouchEvent(MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_UP, 1300, 900, 0));
+        shot(root, "nomad-2-reader-p2");
+        tap(reader, reader.getWidth() / 2f, 900);
+        shot(root, "nomad-3-reader-menu");
+        main.explore();
+        ExploreView ex = (ExploreView) ((ViewGroup) root).getChildAt(0);
+        for (int i = 0; i < 300 && ex.busy(); i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(100);
+        }
+        shot(root, "nomad-4-explore");
+        tap(ex, 300, 400);
+        for (int i = 0; i < 300 && ex.busy(); i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(100);
+        }
+        shot(root, "nomad-5-explore-top");
+        main.setup();
+        shot(root, "nomad-6-setup");
+        Ink.font = 2;
+        Ink.everywhere = true;
+        main.back();
+        shot(root, "nomad-7-inbox-opendyslexic");
+        Ink.font = 0;
+        Ink.everywhere = false;
+    }
+
     @Test
     public void screens() throws Exception {
+        W = 1920;
+        H = 2560;
         android.content.Context ctx = RuntimeEnvironment.getApplication();
         byte[] xml = Files.readAllBytes(new File(System.getProperty("preview.feed")).toPath());
         Rss feed = Rss.parse(xml, "on.substack.com");

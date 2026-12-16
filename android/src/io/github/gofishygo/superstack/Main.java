@@ -55,7 +55,26 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
         Ink.everywhere = prefs.on("everywhere");
         ReaderView.keepBar = prefs.on("keepbar");
         store = new Store(this);
-        root = new FrameLayout(this);
+        // Every screen is laid out in the Manta's pixels (1920 across). On a narrower tablet, such as the
+        // Nomad, a screen is given a canvas part-way between the two widths and drawn smaller to fit:
+        // half of the difference comes out of the size of things, half out of the room they have.
+        root = new FrameLayout(this) {
+            @Override
+            protected void onMeasure(int ws, int hs) {
+                int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs);
+                float s = (float) Math.min(1, Math.sqrt(w / 1920.0));
+                for (int i = 0; i < getChildCount(); i++) {
+                    View v = getChildAt(i);
+                    v.setPivotX(0);
+                    v.setPivotY(0);
+                    v.setScaleX(s);
+                    v.setScaleY(s);
+                }
+                super.onMeasure(MeasureSpec.makeMeasureSpec(Math.round(w / s), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(Math.round(h / s), MeasureSpec.EXACTLY));
+                setMeasuredDimension(w, h);
+            }
+        };
         setContentView(root);
         inbox = new InboxView(this, prefs, this);
         reader = new ReaderView(this, prefs, this);
@@ -94,7 +113,8 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
     @Override
     public void open(final Post p) {
         final int mine = ++opening;
-        final int w = ReaderView.textWidth(root.getWidth()), h = ReaderView.textHeight(root.getHeight());
+        final View now = root.getChildAt(0);   // its size, not the screen's: a smaller tablet's canvas is not its pixels
+        final int w = ReaderView.textWidth(now.getWidth()), h = ReaderView.textHeight(now.getHeight());
         inbox.status("Opening “" + p.title + "”…");
         work.execute(() -> {
             try {

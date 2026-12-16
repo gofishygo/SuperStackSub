@@ -6,7 +6,7 @@ It is an ordinary Android app you open and close, not a Supernote plugin. Everyt
 
 *Not made by or affiliated with Substack or Ratta / Supernote.*
 
-**Status: early, but in use.** It runs on a Supernote Manta: importing a profile's publications, reading, and tapping with pen or finger have been tried there. Its screens are also drawn and checked on a computer (see below). Other Supernote models are untested.
+**Status: early, but in use.** It runs on a Supernote Manta: importing a profile's publications, reading, and tapping with pen or finger have been tried there. Its screens are also drawn and checked on a computer (see below). **Nomad (experimental, this branch):** the screens fit themselves to the Nomad's smaller display, drawn a little smaller with fewer rows to a page. That has been checked only on a computer at the Nomad's 1404 × 1872, not on a Nomad.
 
 ## What it does
 

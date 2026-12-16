@@ -105,8 +105,8 @@ final class ExploreView extends View {
         invalidate();
     }
 
-    private static int per() {   // publications to a screen
-        return Ink.wide() ? 6 : 8;
+    private int per() {   // publications to a screen: as many as have room
+        return Math.max(1, (getHeight() - TOP - Bar.H) / (Ink.wide() ? 360 : 265));
     }
 
     private int pages() {

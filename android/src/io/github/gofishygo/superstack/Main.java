@@ -112,11 +112,11 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
 
     @Override
     public void refresh() {
-        fetch(prefs.pubs());
+        fetch(prefs.pubs(), true);
     }
 
     /** Fetches the feeds of these publications; whatever else is kept stays as it is. */
-    private void fetch(final List<Pub> pubs) {
+    private void fetch(final List<Pub> pubs, final boolean all) {
         if (pubs.isEmpty()) return;
         if (refreshing) {   // one at a time: a full refresh follows the one under way
             again = true;
@@ -138,7 +138,7 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
                     ui.post(() -> {
                         refreshing = false;
                         prefs.keepOnly(ids);
-                        if (failed.get() < pubs.size() && pubs.size() > 1) prefs.lastRefresh(System.currentTimeMillis());
+                        if (all && failed.get() < pubs.size()) prefs.lastRefresh(System.currentTimeMillis());
                         inbox.posts(store.all());
                         inbox.status(summary() + (failed.get() > 0 ? "  ·  " + failed.get() + " couldn't be reached" : ""));
                         if (again) {
@@ -185,7 +185,7 @@ public final class Main extends Activity implements InboxView.Listener, ReaderVi
         if (on) {
             List<Pub> one = new ArrayList<>();
             one.add(added);
-            fetch(one);
+            fetch(one, false);
         } else {   // its posts go now, except any on the reading list
             work.execute(() -> {
                 final Set<String> ids = store.saveAndPrune(hosts(), prefs.savedIds());

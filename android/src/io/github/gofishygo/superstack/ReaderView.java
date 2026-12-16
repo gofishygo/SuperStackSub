@@ -481,7 +481,7 @@ final class ReaderView extends View {
         if (sheetTitle != null) {
             int b = sheetActions.length == 0 ? -1 : sheetBar.hit(e.getX(), e.getY(), getWidth(), getHeight());
             if (b >= 0) sheetActions[b].run();
-            else if (sheetActions.length > 0) closeSheet();   // a touch anywhere else puts it away
+            else closeSheet();   // a touch anywhere else puts it away
             return true;
         }
         if (selStart >= 0) {

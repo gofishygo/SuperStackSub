@@ -44,9 +44,11 @@ final class Article {
         final Map<String, Drawable> pics = new HashMap<>();
         ColorMatrix grey = new ColorMatrix();
         grey.setSaturation(0);
+        boolean offline = false;   // after one picture can't be reached, the rest aren't waited for
         for (String src : srcs) {
             try {
                 File f = store.picture(p, src);
+                if (!f.exists() && offline) continue;
                 if (!f.exists()) Files.write(f.toPath(), Net.getBytes(src));
                 Bitmap b = decode(f, width);
                 if (b == null || b.getWidth() < 48) continue;   // tracking pixels and tiny icons
@@ -56,7 +58,9 @@ final class Article {
                 d.setFilterBitmap(true);
                 d.setBounds(0, 0, Math.round(b.getWidth() * s), Math.round(b.getHeight() * s));
                 pics.put(src, d);
-            } catch (Exception ignored) {   // offline, or the picture has gone: the article reads fine without it
+            } catch (java.io.IOException e) {
+                offline = true;
+            } catch (Exception ignored) {   // the picture has gone: the article reads fine without it
             }
         }
         html = Clean.keepImages(html, pics.keySet());

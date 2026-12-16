@@ -103,6 +103,11 @@ public class PreviewTest {
         store.saveAndPrune(hosts, prefs.savedIds());
         all = store.all();
         assertTrue("no duplicates after the next refresh", all.size() == 10);
+        assertTrue("no half-written files are left", new File(ctx.getFilesDir(), "posts").list().length == 10);
+        org.junit.Assert.assertEquals("bullets inside a numbered list keep their bullets",
+                "<p>1.&nbsp;one</p><ul><li>dot</li></ul></p><p>2.&nbsp;two</p>", Clean.html("<ol><li><p>one</p><ul><li><p>dot</p></li></ul></li><li><p>two</p></li></ol>"));
+        org.junit.Assert.assertEquals("a numbered list inside another counts for itself",
+                "<p>1.&nbsp;one<p>1.&nbsp;inner</p></p><p>2.&nbsp;two</p>", Clean.html("<ol><li>one<ol start=\"1\"><li>inner</li></ol></li><li>two</li></ol>"));
 
         Main main = Robolectric.buildActivity(Main.class).setup().get();
         View root = ((ViewGroup) main.findViewById(android.R.id.content)).getChildAt(0);

@@ -49,15 +49,20 @@ final class Store {
         if (sorted.size() > KEEP) sorted = sorted.subList(0, KEEP);
         Set<String> now = new HashSet<>();
         for (Post p : sorted) now.add(p.id);
+        for (Post p : sorted) {   // the files first: if one can't be written, what is kept stays as it was
+            byte[] b = p.html.getBytes(StandardCharsets.UTF_8);
+            File f = new File(dir, p.id + ".html"), tmp = new File(dir, p.id + ".html.tmp");
+            if (f.length() != b.length) {   // an unchanged post isn't written again
+                Files.write(tmp.toPath(), b);
+                if (!tmp.renameTo(f)) throw new java.io.IOException("couldn't keep " + p.title);
+            }
+            p.html = null;
+        }
         for (int i = posts.size() - 1; i >= 0; i--) {
             Post old = posts.get(i);
             if (old.host.equals(host) && !(saved.contains(old.id) && !now.contains(old.id))) posts.remove(i);
         }
-        for (Post p : sorted) {
-            Files.write(new File(dir, p.id + ".html").toPath(), p.html.getBytes(StandardCharsets.UTF_8));
-            p.html = null;
-            posts.add(p);
-        }
+        posts.addAll(sorted);
     }
 
     /** Writes the list, and removes posts and pictures of publications no longer followed (the reading list stays). */
@@ -73,11 +78,12 @@ final class Store {
             }
             File tmp = new File(index.getPath() + ".tmp");
             Files.write(tmp.toPath(), a.toString().getBytes(StandardCharsets.UTF_8));
-            tmp.renameTo(index);
+            if (tmp.renameTo(index)) {   // files go only once the list that no longer names them is safely written
+                clear(dir, ids);
+                clear(pics, ids);
+            }
         } catch (Exception ignored) {
         }
-        clear(dir, ids);
-        clear(pics, ids);
         return ids;
     }
 

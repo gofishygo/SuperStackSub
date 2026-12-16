@@ -14,7 +14,7 @@ final class Clean {
     private static final Pattern EMBED = Pattern.compile("(?is)<(?:span|div) class=\"(mention-wrap|twitter-embed|image-gallery-embed|native-video-embed)[^\"]*\"[^>]*?data-attrs=\"([^\"]*)\"[^>]*>");
     private static final Pattern ENTITY = Pattern.compile("&(#x?[0-9a-fA-F]+|[a-zA-Z]+);");
     private static final Pattern NOTE = Pattern.compile("(?is)<a\\b[^>]*\\bhref=\"#footnote-anchor-(\\d+)\"[^>]*>.*?</a>\\s*<div class=\"footnote-content\">(.*?)</div>\\s*</div>");
-    private static final Pattern OL = Pattern.compile("(?is)<ol\\b[^>]*>(.*?)</ol>");
+    private static final Pattern LIST = Pattern.compile("(?i)<(/?)(ol|ul|li)\\b[^>]*>");
 
     static String html(String h) {
         h = embeds(h);
@@ -32,14 +32,21 @@ final class Clean {
                 "<p><a href=\"#footnote-anchor-$1\">$1</a>&nbsp;&nbsp;");
         h = h.replaceAll("(?is)<li\\b[^>]*>\\s*<p\\b[^>]*>", "<li>");
         h = h.replaceAll("(?is)</p>\\s*</li>", "</li>");
-        Matcher m = OL.matcher(h);
+        // Numbered lists are written out as "1. 2. 3."; a list inside another keeps its own count (or its bullets).
+        Matcher m = LIST.matcher(h);
         StringBuffer sb = new StringBuffer();
+        java.util.ArrayDeque<int[]> open = new java.util.ArrayDeque<>();   // per open list: items so far, or -1 for bullets
         while (m.find()) {
-            String[] parts = m.group(1).split("(?i)<li>", -1);
-            StringBuilder o = new StringBuilder(parts[0]);
-            for (int i = 1; i < parts.length; i++)
-                o.append("<p>").append(i).append(".&nbsp;").append(parts[i].replaceAll("(?i)</li>", "</p>"));
-            m.appendReplacement(sb, Matcher.quoteReplacement(o.toString()));
+            boolean end = !m.group(1).isEmpty(), ol = m.group(2).equalsIgnoreCase("ol");
+            String put = m.group();
+            if (!m.group(2).equalsIgnoreCase("li")) {
+                if (!end) open.push(new int[]{ol ? 0 : -1});
+                else if (!open.isEmpty()) open.pop();
+                if (ol) put = "";
+            } else if (!open.isEmpty() && open.peek()[0] >= 0) {
+                put = end ? "</p>" : "<p>" + ++open.peek()[0] + ".&nbsp;";
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement(put));
         }
         m.appendTail(sb);
         return sb.toString();

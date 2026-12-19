@@ -31,7 +31,8 @@ final class InboxView extends View {
     private final Bar bar = new Bar();
     private final Prefs prefs;
     private final Listener on;
-    private List<Post> all = new ArrayList<>(), posts = new ArrayList<>();
+    private List<Post> all = new ArrayList<>();
+    List<Post> posts = new ArrayList<>();   // the ones shown
     private boolean listOnly;   // showing the reading list rather than everything
     private final Path ribbon = new Path();
     private String status = "";
@@ -56,6 +57,9 @@ final class InboxView extends View {
             posts = new ArrayList<>();
             for (Post p : all) if (prefs.isSaved(p.id)) posts.add(p);
             Collections.sort(posts, (a, b) -> Long.compare(prefs.savedAt(b.id), prefs.savedAt(a.id)));
+        } else if (prefs.on("skipbrief")) {   // Setup: leave out posts under a minute, unless they're on the reading list
+            posts = new ArrayList<>();
+            for (Post p : all) if (!p.brief() || prefs.isSaved(p.id)) posts.add(p);
         } else {
             posts = all;
         }

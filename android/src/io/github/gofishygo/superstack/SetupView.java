@@ -98,6 +98,8 @@ final class SetupView extends ScrollView {
             prefs.on("keepbar", yes);
             ReaderView.keepBar = yes;
         }), gap(16));
+        col.addView(check(c, "Leave out posts that take under a minute to read (any on your reading list stay)",
+                prefs.on("skipbrief"), yes -> prefs.on("skipbrief", yes)), gap(0));
         col.addView(words(c, "A single publication", 44, 700, false), gap(60));
         col.addView(words(c, "To follow one more, type its address in the same box (for example newsletter.substack.com) and tap the button.", 36, 400, true), gap(16));
         list = words(c, "", 32, 500, false);

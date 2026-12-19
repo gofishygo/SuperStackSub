@@ -343,6 +343,23 @@ public class PreviewTest {
         Ink.font = 1;
         inboxView.invalidate();
         shot(root, "22-atkinson-inbox");
+
+        // Setup's filter: a post under a minute is left out of the inbox, unless it is on the reading list.
+        InboxView iv = (InboxView) inboxView;
+        Post brief = null;
+        for (Post p : iv.posts) if (!new Prefs(ctx).isSaved(p.id)) brief = p;
+        brief.words = 40;
+        new Prefs(ctx).on("skipbrief", true);
+        main.back();
+        assertTrue("a post under a minute is left out", !iv.posts.contains(brief) && iv.posts.size() == 9);
+        new Prefs(ctx).toggleSaved(brief.id);
+        main.back();
+        assertTrue("unless it is on the reading list", iv.posts.contains(brief));
+        new Prefs(ctx).on("skipbrief", false);
+        main.back();
+        assertTrue("and everything shows with the filter off", iv.posts.size() == 10);
+        main.setup();
+        shot(root, "23-setup-filter");
     }
 
     private static MotionEvent pen(long down, long at, int action, float x, float y) {

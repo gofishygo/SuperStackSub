@@ -28,6 +28,11 @@ final class Post {
         return p;
     }
 
+    /** Under a minute's reading: a note, a link, or the stub of a paid post. */
+    boolean brief() {
+        return words < 230;
+    }
+
     int minutes() {
         return Math.max(1, Math.round(words / 230f));
     }

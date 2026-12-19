@@ -178,12 +178,12 @@ public class PreviewTest {
         View root = ((ViewGroup) main.findViewById(android.R.id.content)).getChildAt(0);
         shot(root, "1-inbox");
         View inboxView = ((ViewGroup) root).getChildAt(0);
-        tap(inboxView, 840, 2500);   // Saved
+        tap(inboxView, 747, 2500);   // Saved
         shot(root, "1b-reading-list");
-        tap(inboxView, 840, 2500);   // All posts
+        tap(inboxView, 747, 2500);   // All posts
 
         // Explore: categories, a category's ranking, and following a publication from it.
-        tap(inboxView, 1080, 2500);
+        tap(inboxView, 1173, 2500);
         ExploreView ex = (ExploreView) ((ViewGroup) root).getChildAt(0);
         for (int i = 0; i < 300 && ex.busy(); i++) {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
@@ -360,6 +360,28 @@ public class PreviewTest {
         assertTrue("and everything shows with the filter off", iv.posts.size() == 10);
         main.setup();
         shot(root, "23-setup-filter");
+
+        // The filter page: three choices that narrow the inbox together.
+        main.back();
+        tap(iv, 960, 2500);    // Filter
+        shot(root, "24-filter");
+        tap(iv, 700, 390);     // Unread
+        Prefs seen = new Prefs(ctx);
+        assertTrue("some posts are unread", !iv.posts.isEmpty() && iv.posts.size() < 10);
+        for (Post p : iv.posts) assertTrue("only unread posts show", !seen.isRead(p.id));
+        tap(iv, 250, 390);     // All
+        tap(iv, 1500, 600);    // Over 15 min
+        assertTrue("some posts are long", !iv.posts.isEmpty() && iv.posts.size() < 10);
+        for (Post p : iv.posts) assertTrue("only long posts show", p.minutes() > 15);
+        tap(iv, 1200, 800);    // the first publication
+        shot(root, "24-filter-chosen");
+        tap(iv, 1728, 2500);   // Done
+        shot(root, "24-filtered-inbox");
+        tap(iv, 960, 2500);    // Filtered
+        shot(root, "24-filter-chosen");   // drawn, so the bar is the filter page's
+        tap(iv, 1344, 2500);   // Show everything
+        tap(iv, 1728, 2500);   // Done
+        assertTrue("clearing the filter shows everything again", iv.posts.size() == 10);
     }
 
     private static MotionEvent pen(long down, long at, int action, float x, float y) {
